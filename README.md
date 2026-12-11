@@ -75,7 +75,7 @@ Phiên bản Lite của ReadRSS bị giới hạn tính năng, không thể sử
 - **Feed**: Entity containing website information.  
 Thực thể chứa thông tin trang web.
 
-- **Emty**: The entity contains the website information of the website.
+- **Entry**: The entity contains the website information of the website.
 Thực thể chứa thông tin bài đăng của trang web.
 
 - **Channel**: Server’s communication channels.  

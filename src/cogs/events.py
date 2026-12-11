@@ -6,7 +6,7 @@ from dto.server_dto import ServerDTO
 from bll.channel_bll import ChannelBLL
 from bll.server_bll import ServerBLL
 from bll.feed_bll import FeedBLL
-from bll.emty_bll import EmtyBLL
+from bll.entry_bll import EntryBLL
 from gui.embed_feed import EmbedFeed
 from utils.commands_cog import CommandsCog
 from utils.handle_rss import read_rss_link
@@ -49,7 +49,7 @@ class Events(CommandsCog):
             logger.exception(f"Error loading guilds: {e}")
 
     # ---------------- Feed Helpers ---------------- #
-    async def _process_feed_and_send(self, feed, emty_bll: EmtyBLL, target, id_server: str):
+    async def _process_feed_and_send(self, feed, entry_bll: EntryBLL, target, id_server: str):
         """Đọc RSS feed và gửi embed đến target (channel hoặc user)."""
         try:
             feed_data = read_rss_link(rss_link=feed.get_link_atom_feed())
@@ -57,39 +57,39 @@ class Events(CommandsCog):
                 logger.warning(f"Incomplete feed data for {feed.get_link_atom_feed()}")
                 return
 
-            feed_dto, emty_dto = feed_data
-            emty_dto.set_channel_id(str(target.id))
+            feed_dto, entry_dto = feed_data
+            entry_dto.set_channel_id(str(target.id))
 
-            if emty_bll.insert_emty(emty_dto):  # Chỉ gửi khi insert thành công
+            if entry_bll.insert_entry(entry_dto):  # Chỉ gửi khi insert thành công
                 embed = EmbedFeed(
                     id_server=id_server,
                     feed_dto=feed_dto,
-                    emty_dto=emty_dto,
+                    entry_dto=entry_dto,
                 )
                 await target.send(embed=embed)
 
                 logger.info(f"✅ Sent feed to {getattr(target, 'name', 'DM')} ({target.id})")
-                logger.debug(f"Inserted emty: {emty_dto.__dict__}")
+                logger.debug(f"Inserted entry: {entry_dto.__dict__}")
 
         except Exception as e:
             logger.exception(f"Error processing feed {feed.get_link_atom_feed()}: {e}")
 
     async def load_dm_feed(self, list_feed, user_id: int):
         """Load và gửi feed đến user qua DM."""
-        emty_bll = EmtyBLL()
+        entry_bll = EntryBLL()
         try:
             user = await self.bot.fetch_user(user_id)
             for feed in list_feed:
-                await self._process_feed_and_send(feed, emty_bll, user, id_server=str(user.id))
+                await self._process_feed_and_send(feed, entry_bll, user, id_server=str(user.id))
         except Exception as e:
             logger.exception(f"Error fetching user for DM {user_id}: {e}")
 
     async def load_server_feed(self, list_feed, channel):
         """Load và gửi feed đến channel trong server."""
-        emty_bll = EmtyBLL()
+        entry_bll = EntryBLL()
         try:
             for feed in list_feed:
-                await self._process_feed_and_send(feed, emty_bll, channel, id_server=str(channel.guild.id))
+                await self._process_feed_and_send(feed, entry_bll, channel, id_server=str(channel.guild.id))
         except Exception as e:
             logger.exception(f"Error processing server channel {channel.id}: {e}")
 

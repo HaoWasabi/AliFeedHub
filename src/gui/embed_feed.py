@@ -1,13 +1,13 @@
 from dto.feed_dto import FeedDTO
-from dto.emty_dto import EmtyDTO
+from dto.entry_dto import EntryDTO
 from gui.embed_custom import EmbedCustom
 from utils.text_processor import TextProcessor
 
 class EmbedFeed(EmbedCustom):
-    def __init__(self, id_server: str, feed_dto: FeedDTO, emty_dto: EmtyDTO, **kwargs):
+    def __init__(self, id_server: str, feed_dto: FeedDTO, entry_dto: EntryDTO, **kwargs):
         # Khởi tạo các thuộc tính
         self.__feed = feed_dto
-        self.__emty = emty_dto
+        self.__entry = entry_dto
         
         self.__link = self.__feed.get_link_feed()
         self.__logo = self.__feed.get_logo_feed()
@@ -20,8 +20,8 @@ class EmbedFeed(EmbedCustom):
 
         # Ghép description thô
         raw_description = f"""
-            [**Xem bài viết**]({self.__emty.get_link_emty()})
-            {self.__emty.get_description_emty()}
+            [**Xem bài viết**]({self.__entry.get_link_entry()})
+            {self.__entry.get_description_entry()}
         """
         raw_description = TextProcessor.clean_feed_text(raw_description)
 
@@ -31,9 +31,9 @@ class EmbedFeed(EmbedCustom):
         else:
             self.description = raw_description
 
-        # Kiểm tra nếu có image từ entry (emty)
-        if self.__emty is not None and self.__emty.get_image_emty() != "":
-            self.__image = self.__emty.get_image_emty()
+        # Kiểm tra nếu có image từ entry
+        if self.__entry is not None and self.__entry.get_image_entry() != "":
+            self.__image = self.__entry.get_image_entry()
             self.set_image(url=self.__image)  # Cài đặt ảnh cho embed nếu có
 
         # Cài đặt các thông tin của Embed như author và footer

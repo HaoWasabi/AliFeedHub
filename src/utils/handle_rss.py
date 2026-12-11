@@ -4,7 +4,7 @@ import cloudscraper
 from bs4 import BeautifulSoup
 from typing import List, Optional, Tuple
 from dto.feed_dto import FeedDTO
-from dto.emty_dto import EmtyDTO
+from dto.entry_dto import EntryDTO
 from utils.text_processor import TextProcessor
 import google.generativeai as genai
 import os
@@ -44,7 +44,7 @@ def _first(*vals):
             return v
     return ""
 
-def read_rss_link(url: Optional[str] = None, rss_link: Optional[str] = None) -> Optional[Tuple[FeedDTO, Optional[EmtyDTO]]]:
+def read_rss_link(url: Optional[str] = None, rss_link: Optional[str] = None) -> Optional[Tuple[FeedDTO, Optional[EntryDTO]]]:
     if url:
         rss_link = get_rss_link(url)
     if not rss_link:
@@ -108,21 +108,21 @@ def read_rss_link(url: Optional[str] = None, rss_link: Optional[str] = None) -> 
         entry.get("pubDate"),
     )
 
-    emty_dto = EmtyDTO(
-        link_emty=entry.get("link", ""),
+    entry_dto = EntryDTO(
+        link_entry=entry.get("link", ""),
         link_feed=feed_dto.get_link_feed(),
         link_atom_feed=feed_dto.get_link_atom_feed(),
-        title_emty=(entry.get("title") or "").strip(),
-        description_emty=str(TextProcessor.parse_html(content)),
-        image_emty=media_content,
-        pubdate_emty=entry_pub,
+        title_entry=(entry.get("title") or "").strip(),
+        description_entry=str(TextProcessor.parse_html(content)),
+        image_entry=media_content,
+        pubdate_entry=entry_pub,
     )
 
-    return (feed_dto, emty_dto)
+    return (feed_dto, entry_dto)
 
-def read_rss_entries(rss_link: str, limit: int = 5) -> Tuple[FeedDTO, List[EmtyDTO]]:
+def read_rss_entries(rss_link: str, limit: int = 5) -> Tuple[FeedDTO, List[EntryDTO]]:
     """
-    Trả về (FeedDTO, [EmtyDTO]) cho tối đa `limit` entry đầu tiên (mới nhất theo thứ tự feed.entries).
+    Trả về (FeedDTO, [EntryDTO]) cho tối đa `limit` entry đầu tiên (mới nhất theo thứ tự feed.entries).
     Đây là hàm chuẩn hóa để dùng ở nơi khác (ví dụ analyze).
     """
     if not rss_link:
@@ -155,7 +155,7 @@ def read_rss_entries(rss_link: str, limit: int = 5) -> Tuple[FeedDTO, List[EmtyD
         pubDate_feed=feed_pub,
     )
 
-    entries: List[EmtyDTO] = []
+    entries: List[EntryDTO] = []
     if not feed.entries:
         return feed_dto, entries
 
@@ -183,16 +183,16 @@ def read_rss_entries(rss_link: str, limit: int = 5) -> Tuple[FeedDTO, List[EmtyD
             entry.get("pubDate"),
         )
 
-        emty_dto = EmtyDTO(
-            link_emty=entry.get("link", ""),
+        entry_dto = EntryDTO(
+            link_entry=entry.get("link", ""),
             link_feed=feed_dto.get_link_feed(),
             link_atom_feed=feed_dto.get_link_atom_feed(),
-            title_emty=(entry.get("title") or "").strip(),
-            description_emty=str(TextProcessor.parse_html(content)),
-            image_emty=media_content,
-            pubdate_emty=entry_pub,
+            title_entry=(entry.get("title") or "").strip(),
+            description_entry=str(TextProcessor.parse_html(content)),
+            image_entry=media_content,
+            pubdate_entry=entry_pub,
         )
-        entries.append(emty_dto)
+        entries.append(entry_dto)
 
     return feed_dto, entries
 
@@ -216,9 +216,9 @@ def analyze_rss_link(rss_link: str, num_entries: int = 5, prompt_file: str = "pr
         with open(prompt_file, "r", encoding="utf-8") as f:
             base_prompt = f.read()
 
-        # ghép dữ liệu từ các EmtyDTO
+        # ghép dữ liệu từ các EntryDTO
         data_text = "\n\n".join(
-            f"[{e.get_pubdate_emty()}] {e.get_title_emty()}\n{e.get_description_emty()}"
+            f"[{e.get_pubdate_entry()}] {e.get_title_entry()}\n{e.get_description_entry()}"
             for e in entries
         )
 

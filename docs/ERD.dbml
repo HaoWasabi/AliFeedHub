@@ -8,12 +8,12 @@ Table feed{
   channel_id string [ref: > channel.channel_id]
 }
 
-Table emty{
-  link_emty string [pk]
-  title_emty string
-  description_emty string
-  image_emty string
-  pubDate_emty datetime
+Table entry{
+  link_entry string [pk]
+  title_entry string
+  description_entry string
+  image_entry string
+  pubDate_entry datetime
   link_feed string [ref: > feed.link_feed]
   link_atom_feed string [ref: > feed.link_atom_feed]
   channel_id string [ref: > feed.channel_id]

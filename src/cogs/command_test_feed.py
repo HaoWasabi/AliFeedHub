@@ -20,11 +20,11 @@ class CommandTestFeed(CommandsCog):
             if not feed_data or not all(feed_data):
                 raise TypeError("Feed data is incomplete or None")
             
-            feed_dto, emty_dto = feed_data
+            feed_dto, entry_dto = feed_data
             embed = EmbedFeed(
                 id_server=server_id, 
                 feed_dto=feed_dto, 
-                emty_dto=emty_dto
+                entry_dto=entry_dto
             )
             await ctx.send(embed=embed)
 
