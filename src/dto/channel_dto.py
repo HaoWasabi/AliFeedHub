@@ -1,7 +1,5 @@
 from types import NotImplementedType
 
-from dto.color_dto import ColorDTO
-
 class ChannelDTO:
     def __init__(self, channel_id: str, server_id: str, channel_name: str, is_active=True):
         self.__channel_id = channel_id

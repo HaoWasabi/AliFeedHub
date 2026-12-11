@@ -1,17 +1,11 @@
 class ColorDTO:
     def __init__(self, color: str):
         color_mapping = {
-            "red": "0xFF0000", 
-            "orange": "0xFFA500", 
+            "red": "0xFF0000",
             "yellow": "0xF1C40F",
             "green": "0x2ECC71",
-            "blue": "0x3498DB",
-            "purple": "0x9B59B6",
-            "gray": "0x808080",
-            "black": "0x2F3136", 
-            "darkkhaki": "0xBDB76B"
+            "blue": "0x3498DB"
         }
-        
         # Set the color, or default to white if the color is not in the mapping
         self.__hex_color = color_mapping[color] if color in color_mapping else "0x808080"
         self.__name_color = color if color in color_mapping else "gray"
