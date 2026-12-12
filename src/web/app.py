@@ -35,6 +35,7 @@ load_dotenv()
 logger = logging.getLogger(__name__)
 DISCORD_API = "https://discord.com/api/v10"
 DISCORD_OAUTH = "https://discord.com/oauth2"
+DISCORD_TOKEN_ENDPOINT = f"{DISCORD_API}/oauth2/token"
 REQUEST_TIMEOUT = 12
 
 app = Flask(__name__, template_folder="templates", static_folder="static")
@@ -107,7 +108,7 @@ def _refresh_access_token(auth_session) -> str:
         raise RuntimeError("Phiên Discord đã hết hạn. Vui lòng đăng nhập lại.")
 
     response = requests.post(
-        f"{DISCORD_OAUTH}/token",
+        DISCORD_TOKEN_ENDPOINT,
         data={
             "client_id": os.getenv("DISCORD_CLIENT_ID"),
             "client_secret": os.getenv("DISCORD_CLIENT_SECRET"),
@@ -303,13 +304,18 @@ def discord_callback():
     expected_state = session.pop("oauth_state", None)
     supplied_state = request.args.get("state", "")
     if not expected_state or not secrets.compare_digest(expected_state, supplied_state):
-        abort(400, description="OAuth state không hợp lệ.")
+        flash(
+            "Không thể xác minh phiên đăng nhập Discord. Hãy bắt đầu đăng nhập từ nút "
+            "trên Ali Feed Hub và dùng cùng một địa chỉ truy cập (localhost hoặc 127.0.0.1).",
+            "warning",
+        )
+        return redirect(url_for("index"))
     if not request.args.get("code") or not _oauth_configured():
         abort(400, description="Thiếu mã xác thực Discord.")
 
     try:
         token_response = requests.post(
-            f"{DISCORD_OAUTH}/token",
+            DISCORD_TOKEN_ENDPOINT,
             data={
                 "client_id": os.getenv("DISCORD_CLIENT_ID"),
                 "client_secret": os.getenv("DISCORD_CLIENT_SECRET"),
