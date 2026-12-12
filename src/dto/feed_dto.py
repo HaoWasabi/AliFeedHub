@@ -3,7 +3,7 @@ from types import NotImplementedType
 from typing import Optional
 
 class FeedDTO:
-    def __init__(self, link_feed: str, link_atom_feed: str, title_feed: str, description_feed: str, logo_feed: str, pubDate_feed: datetime, channel_id: Optional[str]=None):
+    def __init__(self, link_feed: str, link_atom_feed: str, title_feed: str, description_feed: str, logo_feed: str, pubDate_feed: datetime, channel_id: Optional[str]=None, is_active: int = 1, created_time: Optional[datetime] = None):
         self.__link_feed = link_feed
         self.__link_atom_feed = link_atom_feed
         self.__title_feed = title_feed
@@ -11,15 +11,18 @@ class FeedDTO:
         self.__logo_feed = logo_feed
         self.__pubdate_feed = pubDate_feed
         self.__channel_id = channel_id
+        self.__is_active = int(is_active)
+        self.__created_time = created_time
 
     def __str__(self) -> str:
-        return f"FeedDTO(link_feed={self.__link_feed}, link_atom_feed={self.__link_atom_feed}, title_feed={self.__title_feed}, description_feed={self.__description_feed}, logo_feed={self.__logo_feed}, pubdate_feed={self.__pubdate_feed}, channel_id={self.__channel_id})"
+        return f"FeedDTO(link_feed={self.__link_feed}, link_atom_feed={self.__link_atom_feed}, title_feed={self.__title_feed}, description_feed={self.__description_feed}, logo_feed={self.__logo_feed}, pubdate_feed={self.__pubdate_feed}, channel_id={self.__channel_id}, is_active={self.__is_active}, created_time={self.__created_time})"
 
     def __eq__(self, other: object) -> bool | NotImplementedType:
         if not isinstance(other, FeedDTO):
             return NotImplementedType
         return self.__link_feed == other.__link_feed and self.__link_atom_feed == other.__link_atom_feed and self.__title_feed == other.__title_feed and self.__description_feed == other.__description_feed \
-            and self.__logo_feed == other.__logo_feed and self.__pubdate_feed == other.__pubdate_feed and self.__channel_id == other.__channel_id
+            and self.__logo_feed == other.__logo_feed and self.__pubdate_feed == other.__pubdate_feed and self.__channel_id == other.__channel_id \
+            and self.__is_active == other.__is_active and self.__created_time == other.__created_time
     
     def set_link_feed(self, link_feed: str) -> None:
         self.__link_feed = link_feed
@@ -41,6 +44,12 @@ class FeedDTO:
     
     def set_channel_id(self, channel_id: str) -> None:
         self.__channel_id = channel_id
+
+    def set_state(self, is_active: int) -> None:
+        self.__is_active = int(is_active)
+
+    def set_created_time(self, created_time: datetime) -> None:
+        self.__created_time = created_time
         
     def get_link_feed(self) -> str:
         return self.__link_feed
@@ -62,3 +71,9 @@ class FeedDTO:
     
     def get_channel_id(self) -> str:
         return self.__channel_id
+
+    def get_state(self) -> int:
+        return self.__is_active
+
+    def get_created_time(self) -> Optional[datetime]:
+        return self.__created_time

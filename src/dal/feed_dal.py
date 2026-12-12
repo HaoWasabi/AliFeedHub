@@ -19,14 +19,34 @@ class FeedDAL(BaseDAL):
                 logo_feed TEXT,
                 pubdate_feed DATETIME,
                 channel_id TEXT ,
+                is_active INTEGER NOT NULL DEFAULT 1,
+                created_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 PRIMARY KEY (link_feed, link_atom_feed, channel_id),
                 FOREIGN KEY (channel_id) REFERENCES tbl_channel(channel_id)
             )
             ''')
+            self.cursor.execute("PRAGMA table_info(tbl_feed)")
+            columns = {column[1] for column in self.cursor.fetchall()}
+            if "is_active" not in columns:
+                self.cursor.execute(
+                    "ALTER TABLE tbl_feed ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1"
+                )
+            else:
+                self.cursor.execute(
+                    "UPDATE tbl_feed SET is_active = 1 WHERE is_active IS NULL"
+                )
+            if "created_time" not in columns:
+                self.cursor.execute(
+                    "ALTER TABLE tbl_feed ADD COLUMN created_time TIMESTAMP"
+                )
+            self.cursor.execute(
+                "UPDATE tbl_feed SET created_time = CURRENT_TIMESTAMP WHERE created_time IS NULL"
+            )
             self.connection.commit()
             logger.info(f"Table 'tbl_feed' created successfully.")
         except sqlite3.Error as e:
             logger.error(f"Error creating table 'tbl_feed': {e}")
+            raise
         finally:
             self.close_connection()
             
@@ -35,10 +55,32 @@ class FeedDAL(BaseDAL):
         try:
             with self.connection:
                 self.cursor.execute('''
-                    INSERT INTO tbl_feed (link_feed, link_atom_feed, title_feed, description_feed, logo_feed, pubdate_feed, channel_id)
-                    VALUES (?, ?, ?, ?, ?, ?, ?)
-                    ''', (feed_dto.get_link_feed(), feed_dto.get_link_atom_feed(), feed_dto.get_title_feed(), 
-                          feed_dto.get_description_feed(), feed_dto.get_logo_feed(), feed_dto.get_pubdate_feed(), feed_dto.get_channel_id()))
+                    SELECT is_active FROM tbl_feed
+                    WHERE link_feed = ? AND link_atom_feed = ? AND channel_id = ?
+                    ''', (feed_dto.get_link_feed(), feed_dto.get_link_atom_feed(), feed_dto.get_channel_id()))
+                existing = self.cursor.fetchone()
+                if existing and int(existing[0]) == 1:
+                    logger.error(f"Feed with link_atom_feed={feed_dto.get_link_atom_feed()} and link_feed={feed_dto.get_link_feed()} already exists in 'tbl_feed'")
+                    return False
+                if existing:
+                    self.cursor.execute('''
+                        UPDATE tbl_feed
+                        SET title_feed = ?, description_feed = ?, logo_feed = ?,
+                            pubdate_feed = ?, is_active = ?
+                        WHERE link_feed = ? AND link_atom_feed = ? AND channel_id = ?
+                        ''', (feed_dto.get_title_feed(), feed_dto.get_description_feed(),
+                              feed_dto.get_logo_feed(), feed_dto.get_pubdate_feed(),
+                              feed_dto.get_state(), feed_dto.get_link_feed(),
+                              feed_dto.get_link_atom_feed(), feed_dto.get_channel_id()))
+                    logger.info("Inactive feed record updated in 'tbl_feed'.")
+                    return self.cursor.rowcount > 0
+
+                self.cursor.execute('''
+                    INSERT INTO tbl_feed (link_feed, link_atom_feed, title_feed, description_feed, logo_feed, pubdate_feed, channel_id, is_active, created_time)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, CURRENT_TIMESTAMP))
+                    ''', (feed_dto.get_link_feed(), feed_dto.get_link_atom_feed(), feed_dto.get_title_feed(),
+                          feed_dto.get_description_feed(), feed_dto.get_logo_feed(), feed_dto.get_pubdate_feed(),
+                          feed_dto.get_channel_id(), feed_dto.get_state(), feed_dto.get_created_time()))
                 self.connection.commit()
                 logger.info(f"Data inserted into 'tbl_feed' successfully.")
                 return True
@@ -56,7 +98,8 @@ class FeedDAL(BaseDAL):
         try:
             with self.connection:
                 self.cursor.execute('''
-                DELETE FROM tbl_feed WHERE link_atom_feed = ? and channel_id = ?
+                UPDATE tbl_feed SET is_active = 0
+                WHERE link_atom_feed = ? and channel_id = ? AND is_active = 1
                 ''', (link_atom_feed,channel_id))
                 self.connection.commit()
                 logger.info(f"Data deleted from 'tbl_feed' successfully.")
@@ -72,7 +115,8 @@ class FeedDAL(BaseDAL):
         try:
             with self.connection:
                 self.cursor.execute('''
-                DELETE FROM tbl_feed WHERE link_feed = ? and channel_id = ?
+                UPDATE tbl_feed SET is_active = 0
+                WHERE link_feed = ? and channel_id = ? AND is_active = 1
                 ''', (link_feed,channel_id))
                 self.connection.commit()
                 logger.info(f"Data deleted from 'tbl_feed' successfully.")
@@ -88,7 +132,8 @@ class FeedDAL(BaseDAL):
         try:
             with self.connection:
                 self.cursor.execute('''
-                DELETE FROM tbl_feed WHERE channel_id = ?
+                UPDATE tbl_feed SET is_active = 0
+                WHERE channel_id = ? AND is_active = 1
                 ''', (channel_id,))
                 self.connection.commit()
                 logger.info(f"Data deleted from 'tbl_feed' successfully.")
@@ -104,7 +149,8 @@ class FeedDAL(BaseDAL):
         try:
             with self.connection:
                 self.cursor.execute('''
-                DELETE FROM tbl_feed
+                UPDATE tbl_feed SET is_active = 0
+                WHERE is_active = 1
                 ''')
                 self.connection.commit()
                 logger.info(f"All data deleted into 'tbl_feed' successfully.")
@@ -121,7 +167,7 @@ class FeedDAL(BaseDAL):
             with self.connection:
                 self.cursor.execute('''
                 UPDATE tbl_feed SET link_feed = ?, link_atom_feed = ?, title_feed = ?, description_feed = ?, logo_feed = ?, pubdate_feed = ?
-                WHERE link_atom_feed = ? and channel_id = ?
+                WHERE link_atom_feed = ? and channel_id = ? AND is_active = 1
                 ''', (feed_dto.get_link_feed(), feed_dto.get_link_atom_feed(), feed_dto.get_title_feed(), 
                       feed_dto.get_description_feed(), feed_dto.get_logo_feed(), feed_dto.get_pubdate_feed(), link_atom_feed, channel_id))
                 self.connection.commit()
@@ -138,11 +184,11 @@ class FeedDAL(BaseDAL):
         try:
             with self.connection:
                 self.cursor.execute('''
-                SELECT * FROM tbl_feed WHERE link_atom_feed = ? and channel_id = ?
+                SELECT * FROM tbl_feed WHERE link_atom_feed = ? and channel_id = ? AND is_active = 1
                 ''', (link_atom_feed, channel_id))
                 row = self.cursor.fetchone()
                 if row:
-                    return FeedDTO(row[0], row[1], row[2], row[3], row[4], row[5], row[6])
+                    return FeedDTO(row[0], row[1], row[2], row[3], row[4], row[5], row[6], int(row[7]), row[8])
                 return None
         except sqlite3.Error as e:
             logger.error(f"Error fetching data from 'tbl_feed': {e}")
@@ -155,11 +201,11 @@ class FeedDAL(BaseDAL):
         try:
             with self.connection:
                 self.cursor.execute('''
-                SELECT * FROM tbl_feed 
+                SELECT * FROM tbl_feed WHERE is_active = 1
                 ''')
                 rows = self.cursor.fetchall()
                 if rows:
-                    return [FeedDTO(row[0], row[1], row[2], row[3], row[4], row[5], row[6]) for row in rows]
+                    return [FeedDTO(row[0], row[1], row[2], row[3], row[4], row[5], row[6], int(row[7]), row[8]) for row in rows]
                 else:
                     return []
         except sqlite3.Error as e:
@@ -173,11 +219,11 @@ class FeedDAL(BaseDAL):
         try:
             with self.connection:
                 self.cursor.execute('''
-                SELECT * FROM tbl_feed WHERE channel_id =?
+                SELECT * FROM tbl_feed WHERE channel_id =? AND is_active = 1
                 ''', (channel_id,))
                 rows = self.cursor.fetchall()
                 if rows:
-                    return [FeedDTO(row[0], row[1], row[2], row[3], row[4], row[5], row[6]) for row in rows]
+                    return [FeedDTO(row[0], row[1], row[2], row[3], row[4], row[5], row[6], int(row[7]), row[8]) for row in rows]
                 else:
                     return []
         except sqlite3.Error as e:

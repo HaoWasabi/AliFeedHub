@@ -6,6 +6,8 @@ Table feed{
   logo_feed string
   pudDate_feed datetime
   channel_id string [ref: > channel.channel_id]
+  is_active integer [default: 1]
+  created_time datetime
 }
 
 Table entry{
@@ -17,6 +19,7 @@ Table entry{
   link_feed string [ref: > feed.link_feed]
   link_atom_feed string [ref: > feed.link_atom_feed]
   channel_id string [ref: > feed.channel_id]
+  created_time datetime
 }
 
 
@@ -25,6 +28,7 @@ Table channel{
   channel_name string
   server_id string [ref: > server.server_id]
   is_active integer [default: 1]
+  created_time datetime
 }
 
 // Table dmchannel{
@@ -41,6 +45,7 @@ Table server{
   server_name string
   hex_color string
   is_active integer [default: 1]
+  created_time datetime
   // user_id string [ref: > user.user_id]
 }
 

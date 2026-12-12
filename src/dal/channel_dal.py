@@ -16,13 +16,24 @@ class ChannelDAL(BaseDAL):
                 server_id TEXT,
                 channel_name TEXT,
                 is_active INTEGER DEFAULT 1,
+                created_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 FOREIGN KEY (server_id) REFERENCES tbl_server (server_id)
             )
             ''')
+            self.cursor.execute("PRAGMA table_info(tbl_channel)")
+            columns = {column[1] for column in self.cursor.fetchall()}
+            if "created_time" not in columns:
+                self.cursor.execute(
+                    "ALTER TABLE tbl_channel ADD COLUMN created_time TIMESTAMP"
+                )
+                self.cursor.execute(
+                    "UPDATE tbl_channel SET created_time = CURRENT_TIMESTAMP WHERE created_time IS NULL"
+                )
             self.connection.commit()
             logger.info(f"Table 'tbl_channel' created successfully.")
         except sqlite3.Error as e:
             logger.error(f"Error creating table 'tbl_channel': {e}")
+            raise
         finally:
             self.close_connection()
             
@@ -31,9 +42,9 @@ class ChannelDAL(BaseDAL):
         try:
             with self.connection:
                 self.cursor.execute('''
-                    INSERT INTO tbl_channel (channel_id, server_id, channel_name)
-                    VALUES (?, ?, ?)
-                    ''', (channel_dto.get_channel_id(), channel_dto.get_server_id(), channel_dto.get_channel_name()))
+                    INSERT INTO tbl_channel (channel_id, server_id, channel_name, created_time)
+                    VALUES (?, ?, ?, COALESCE(?, CURRENT_TIMESTAMP))
+                    ''', (channel_dto.get_channel_id(), channel_dto.get_server_id(), channel_dto.get_channel_name(), channel_dto.get_created_time()))
                 self.connection.commit()
                 logger.info(f"Data inserted into 'tbl_channel' successfully.")
                 return True
@@ -107,7 +118,7 @@ class ChannelDAL(BaseDAL):
             ''', (channel_id,))
             row = self.cursor.fetchone()
             if row:
-                return ChannelDTO(row[0], row[1], row[2], int(row[3]))
+                return ChannelDTO(row[0], row[1], row[2], int(row[3]), row[4])
             else:
                 return None
         except sqlite3.Error as e:
@@ -131,7 +142,7 @@ class ChannelDAL(BaseDAL):
                 
             rows = self.cursor.fetchall()
             if rows:
-                return [ChannelDTO(row[0], row[1], row[2], int(row[3])) for row in rows]
+                return [ChannelDTO(row[0], row[1], row[2], int(row[3]), row[4]) for row in rows]
             else:
                 return []
         except sqlite3.Error as e:

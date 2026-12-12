@@ -15,32 +15,38 @@ class ServerDAL(BaseDAL):
                 server_id TEXT PRIMARY KEY,
                 server_name TEXT,
                 hex_color TEXT,
-                is_active INTEGER DEFAULT 1
+                is_active INTEGER DEFAULT 1,
+                created_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
             ''')
             self.cursor.execute("PRAGMA table_info(tbl_server)")
-            active_column = next(
-                (column for column in self.cursor.fetchall() if column[1] == "is_active"),
-                None,
-            )
+            columns = {column[1]: column for column in self.cursor.fetchall()}
+            active_column = columns.get("is_active")
             if active_column is None:
                 self.cursor.execute(
                     "ALTER TABLE tbl_server ADD COLUMN is_active INTEGER DEFAULT 1"
                 )
-            elif active_column[2].upper() != "INTEGER":
+            if "created_time" not in columns:
+                self.cursor.execute(
+                    "ALTER TABLE tbl_server ADD COLUMN created_time TIMESTAMP"
+                )
+                self.cursor.execute(
+                    "UPDATE tbl_server SET created_time = CURRENT_TIMESTAMP WHERE created_time IS NULL"
+                )
+            if active_column is not None and active_column[2].upper() != "INTEGER":
                 self.cursor.execute("PRAGMA foreign_keys = OFF")
                 self.cursor.execute("""
                     CREATE TABLE tbl_server_new(
                         server_id TEXT PRIMARY KEY,
                         server_name TEXT,
                         hex_color TEXT,
-                        is_active INTEGER DEFAULT 1
+                        is_active INTEGER DEFAULT 1,
+                        created_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                     )
                 """)
                 self.cursor.execute("""
-                    INSERT INTO tbl_server_new (server_id, server_name, hex_color, is_active)
-                    SELECT server_id, server_name, hex_color,
-                           CASE WHEN is_active = 0 THEN 0 ELSE 1 END
+                    INSERT INTO tbl_server_new (server_id, server_name, hex_color, is_active, created_time)
+                    SELECT server_id, server_name, hex_color, is_active, created_time
                     FROM tbl_server
                 """)
                 self.cursor.execute("DROP TABLE tbl_server")
@@ -60,9 +66,9 @@ class ServerDAL(BaseDAL):
         try:
             with self.connection:
                 self.cursor.execute('''
-                    INSERT INTO tbl_server (server_id, server_name, hex_color)
-                    VALUES (?, ?, ?)
-                    ''', (server_dto.get_server_id(), server_dto.get_server_name(), server_dto.get_hex_color()))
+                    INSERT INTO tbl_server (server_id, server_name, hex_color, created_time)
+                    VALUES (?, ?, ?, COALESCE(?, CURRENT_TIMESTAMP))
+                    ''', (server_dto.get_server_id(), server_dto.get_server_name(), server_dto.get_hex_color(), server_dto.get_created_time()))
                 self.connection.commit()
                 logger.info(f"Data inserted successfully into 'tbl_server'.")
                 return True
@@ -137,7 +143,7 @@ class ServerDAL(BaseDAL):
             ''', (server_id,))
             row = self.cursor.fetchone()
             if row:
-                return ServerDTO(row[0], row[1], row[2], int(row[3]))
+                return ServerDTO(row[0], row[1], row[2], int(row[3]), row[4])
             else:
                 return None
         except sqlite3.Error as e:
@@ -160,7 +166,7 @@ class ServerDAL(BaseDAL):
                 ''', (is_active,))
             rows = self.cursor.fetchall()
             if rows:
-                return [ServerDTO(row[0], row[1], row[2], int(row[3])) for row in rows]
+                return [ServerDTO(row[0], row[1], row[2], int(row[3]), row[4]) for row in rows]
             else:
                 return []
         except sqlite3.Error as e:

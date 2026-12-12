@@ -4,8 +4,6 @@ import nextcord
 from nextcord.ext import commands
 from nextcord import DMChannel, Interaction, SlashOption, TextChannel
 from typing import Optional, Union
-from bll.channel_bll import ChannelBLL
-from bll.entry_bll import EntryBLL
 from bll.feed_bll import FeedBLL
 from utils.commands_cog import CommandsCog
 from utils.handle_rss import get_rss_link
@@ -43,7 +41,6 @@ class CommandDeleteFeed(CommandsCog):
         try:
             
             feed_bll = FeedBLL()
-            entry_bll = EntryBLL()
             channel_id = channel.id if isinstance(channel, TextChannel) else str(user.id)
         
             if isinstance(channel, (TextChannel, DMChannel)):
@@ -65,10 +62,8 @@ class CommandDeleteFeed(CommandsCog):
                         await source.send(f"RSS feed not found in the **{user.name}** channel.")
                     return 
                 feed_bll.delete_feed_by_link_atom_feed_and_channel_id(link_rss, channel_id)
-                entry_bll.delete_entry_by_link_atom_feed_and_channel_id(link_rss, channel_id)
             else:
                 feed_bll.delete_feed_by_channel_id(channel_id or str(user.id))
-                entry_bll.delete_entry_by_channel_id(channel_id or str(user.id))
         
             await source.send(f"Successfully deleted feed(s) from channel.")
         

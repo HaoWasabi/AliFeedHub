@@ -20,16 +20,27 @@ class EntryDAL(BaseDAL):
                     image_entry TEXT,
                     pubdate_entry DATETIME,
                     channel_id TEXT,
+                    created_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                     PRIMARY KEY (link_entry, channel_id),
                     FOREIGN KEY (link_feed) REFERENCES tbl_feed(link_feed),
                     FOREIGN KEY (link_atom_feed) REFERENCES tbl_feed(link_atom_feed),
                     FOREIGN KEY (channel_id) REFERENCES tbl_feed(channel_id)
                 )
             ''')
+            self.cursor.execute("PRAGMA table_info(tbl_entry)")
+            columns = {column[1] for column in self.cursor.fetchall()}
+            if "created_time" not in columns:
+                self.cursor.execute(
+                    "ALTER TABLE tbl_entry ADD COLUMN created_time TIMESTAMP"
+                )
+                self.cursor.execute(
+                    "UPDATE tbl_entry SET created_time = CURRENT_TIMESTAMP WHERE created_time IS NULL"
+                )
             self.connection.commit()
             logger.info("Table 'tbl_entry' created successfully.")
         except sqlite3.Error as e:
             logger.error(f"Error creating table 'tbl_entry': {e}")
+            raise
         finally:
             self.close_connection()
 
@@ -39,11 +50,11 @@ class EntryDAL(BaseDAL):
         try:
             with self.connection:
                 self.cursor.execute('''
-                INSERT INTO tbl_entry (link_entry, link_feed, link_atom_feed, title_entry, description_entry, image_entry, pubdate_entry, channel_id)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO tbl_entry (link_entry, link_feed, link_atom_feed, title_entry, description_entry, image_entry, pubdate_entry, channel_id, created_time)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, CURRENT_TIMESTAMP))
                 ''', (entry_dto.get_link_entry(), entry_dto.get_link_feed(), entry_dto.get_link_atom_feed(),
                     entry_dto.get_title_entry(), entry_dto.get_description_entry(), entry_dto.get_image_entry(),
-                    entry_dto.get_pubdate_entry(), entry_dto.get_channel_id()))
+                    entry_dto.get_pubdate_entry(), entry_dto.get_channel_id(), entry_dto.get_created_time()))
                 self.connection.commit()
                 logger.info("Data inserted into 'tbl_entry' successfully.")
                 return True
@@ -128,7 +139,7 @@ class EntryDAL(BaseDAL):
             ''', (entry_link, channel_id))
             row = self.cursor.fetchone()
             if row:
-                return EntryDTO(row[0], row[1], row[2], row[3], row[4], row[5], row[6], row[7])
+                return EntryDTO(row[0], row[1], row[2], row[3], row[4], row[5], row[6], row[7], row[8])
             else:
                 return None
         except sqlite3.Error as e:
@@ -146,7 +157,7 @@ class EntryDAL(BaseDAL):
             ''')
             rows = self.cursor.fetchall()
             if rows:
-                return [EntryDTO(row[0], row[1], row[2], row[3], row[4], row[5], row[6], row[7]) for row in rows]
+                return [EntryDTO(row[0], row[1], row[2], row[3], row[4], row[5], row[6], row[7], row[8]) for row in rows]
             else:
                 return []
         except sqlite3.Error as e:
