@@ -24,6 +24,7 @@ Table channel{
   channel_id string [pk]
   channel_name string
   server_id string [ref: > server.server_id]
+  is_active integer [default: 1]
 }
 
 // Table dmchannel{
@@ -39,6 +40,7 @@ Table server{
   server_id string [pk]
   server_name string
   hex_color string
+  is_active integer [default: 1]
   // user_id string [ref: > user.user_id]
 }
 
@@ -76,7 +78,7 @@ Table premium{
   price float
   date_created datetime
   duration string
-  is_active bool
+  is_active integer [default: 1]
 }
 
 Table QRPaycode{

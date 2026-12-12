@@ -15,13 +15,43 @@ class ServerDAL(BaseDAL):
                 server_id TEXT PRIMARY KEY,
                 server_name TEXT,
                 hex_color TEXT,
-                is_active INTERGER DEFAULT 1
+                is_active INTEGER DEFAULT 1
             )
             ''')
+            self.cursor.execute("PRAGMA table_info(tbl_server)")
+            active_column = next(
+                (column for column in self.cursor.fetchall() if column[1] == "is_active"),
+                None,
+            )
+            if active_column is None:
+                self.cursor.execute(
+                    "ALTER TABLE tbl_server ADD COLUMN is_active INTEGER DEFAULT 1"
+                )
+            elif active_column[2].upper() != "INTEGER":
+                self.cursor.execute("PRAGMA foreign_keys = OFF")
+                self.cursor.execute("""
+                    CREATE TABLE tbl_server_new(
+                        server_id TEXT PRIMARY KEY,
+                        server_name TEXT,
+                        hex_color TEXT,
+                        is_active INTEGER DEFAULT 1
+                    )
+                """)
+                self.cursor.execute("""
+                    INSERT INTO tbl_server_new (server_id, server_name, hex_color, is_active)
+                    SELECT server_id, server_name, hex_color,
+                           CASE WHEN is_active = 0 THEN 0 ELSE 1 END
+                    FROM tbl_server
+                """)
+                self.cursor.execute("DROP TABLE tbl_server")
+                self.cursor.execute(
+                    "ALTER TABLE tbl_server_new RENAME TO tbl_server"
+                )
             self.connection.commit()
             logger.info(f"Table 'tbl_server' created successfully.")
         except sqlite3.Error as e:
             logger.error(f"Error creating table 'tbl_server': {e}")
+            raise
         finally:
             self.close_connection()
             
@@ -107,7 +137,7 @@ class ServerDAL(BaseDAL):
             ''', (server_id,))
             row = self.cursor.fetchone()
             if row:
-                return ServerDTO(row[0], row[1], row[2], bool(row[3]))
+                return ServerDTO(row[0], row[1], row[2], int(row[3]))
             else:
                 return None
         except sqlite3.Error as e:
@@ -116,7 +146,7 @@ class ServerDAL(BaseDAL):
         finally:
             self.close_connection()
         
-    def get_all_server(self, ignore_state=False, is_active=True) -> List[ServerDTO]:
+    def get_all_server(self, ignore_state=False, is_active: int = 1) -> List[ServerDTO]:
         self.open_connection()
         try:
             if ignore_state:
@@ -130,7 +160,7 @@ class ServerDAL(BaseDAL):
                 ''', (is_active,))
             rows = self.cursor.fetchall()
             if rows:
-                return [ServerDTO(row[0], row[1], row[2]) for row in rows]
+                return [ServerDTO(row[0], row[1], row[2], int(row[3])) for row in rows]
             else:
                 return []
         except sqlite3.Error as e:

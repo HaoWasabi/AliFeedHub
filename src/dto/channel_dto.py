@@ -1,11 +1,11 @@
 from types import NotImplementedType
 
 class ChannelDTO:
-    def __init__(self, channel_id: str, server_id: str, channel_name: str, is_active=True):
+    def __init__(self, channel_id: str, server_id: str, channel_name: str, is_active: int = 1):
         self.__channel_id = channel_id
         self.__server_id = server_id
         self.__channel_name = channel_name
-        self.__is_active = is_active
+        self.__is_active = int(is_active)
         
     def __str__(self) -> str:
         return f"ChannelDTO(channel_id={self.__channel_id}, server_id={self.__server_id}, channel_name={self.__channel_name}, is_active={self.__is_active})"
@@ -24,8 +24,8 @@ class ChannelDTO:
     def set_channel_name(self, channel_name: str) -> None:
         self.__channel_name = channel_name
         
-    def set_state(self, is_active: bool) -> None:
-        self.__is_active = is_active
+    def set_state(self, is_active: int) -> None:
+        self.__is_active = int(is_active)
         
     def get_channel_id(self) -> str:
         return self.__channel_id
@@ -36,5 +36,5 @@ class ChannelDTO:
     def get_channel_name(self) -> str:
         return self.__channel_name
     
-    def get_state(self) -> bool:
+    def get_state(self) -> int:
         return self.__is_active

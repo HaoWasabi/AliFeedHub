@@ -107,7 +107,7 @@ class ChannelDAL(BaseDAL):
             ''', (channel_id,))
             row = self.cursor.fetchone()
             if row:
-                return ChannelDTO(row[0], row[1], row[2], bool(row[3]))
+                return ChannelDTO(row[0], row[1], row[2], int(row[3]))
             else:
                 return None
         except sqlite3.Error as e:
@@ -116,7 +116,7 @@ class ChannelDAL(BaseDAL):
         finally:
             self.close_connection()
 
-    def get_all_channel(self, ignore_state=False, is_active=True) -> List[ChannelDTO]:
+    def get_all_channel(self, ignore_state=False, is_active: int = 1) -> List[ChannelDTO]:
         self.open_connection()
         try:
             if ignore_state:
@@ -131,7 +131,7 @@ class ChannelDAL(BaseDAL):
                 
             rows = self.cursor.fetchall()
             if rows:
-                return [ChannelDTO(row[0], row[1], row[2], bool(row[3])) for row in rows]
+                return [ChannelDTO(row[0], row[1], row[2], int(row[3])) for row in rows]
             else:
                 return []
         except sqlite3.Error as e:
