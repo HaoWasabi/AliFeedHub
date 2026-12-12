@@ -31,3 +31,8 @@ class EntryBLL(Singleton):
 
     def get_all_entry(self) -> List[EntryDTO]:
         return self.__entryDAL.get_all_entry()
+
+    def get_recent_entries_by_channel_ids(
+        self, channel_ids: List[str], limit: int = 8
+    ) -> List[EntryDTO]:
+        return self.__entryDAL.get_recent_entries_by_channel_ids(channel_ids, limit)

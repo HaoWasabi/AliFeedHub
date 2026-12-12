@@ -29,6 +29,23 @@ class ChannelDAL(BaseDAL):
                 self.cursor.execute(
                     "UPDATE tbl_channel SET created_time = CURRENT_TIMESTAMP WHERE created_time IS NULL"
                 )
+            server_table_exists = self.cursor.execute("""
+                SELECT 1 FROM sqlite_master
+                WHERE type = 'table' AND name = 'tbl_server'
+            """).fetchone()
+            if server_table_exists:
+                self.cursor.execute("""
+                    UPDATE tbl_channel
+                    SET server_id = channel_name, channel_name = server_id
+                    WHERE NOT EXISTS (
+                        SELECT 1 FROM tbl_server
+                        WHERE tbl_server.server_id = tbl_channel.server_id
+                    )
+                    AND EXISTS (
+                        SELECT 1 FROM tbl_server
+                        WHERE tbl_server.server_id = tbl_channel.channel_name
+                    )
+                """)
             self.connection.commit()
             logger.info(f"Table 'tbl_channel' created successfully.")
         except sqlite3.Error as e:
@@ -98,9 +115,10 @@ class ChannelDAL(BaseDAL):
             with self.connection:
                 self.cursor.execute('''
                 UPDATE tbl_channel
-                SET channel_name = ?, is_active = ?
+                SET server_id = ?, channel_name = ?, is_active = ?
                 WHERE channel_id = ?
-                ''', (channel_dto.get_channel_name(), channel_dto.get_state(), channel_dto.get_channel_id()))
+                ''', (channel_dto.get_server_id(), channel_dto.get_channel_name(),
+                      channel_dto.get_state(), channel_dto.get_channel_id()))
                 self.connection.commit()
                 logger.info(f"Data updated in 'tbl_channel' successfully.")
                 return True

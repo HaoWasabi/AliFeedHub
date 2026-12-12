@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}{{ guild.name }} — Ali Feed Hub{% endblock %}
+{% block content %}
+<section class="page-shell">
+  <div class="breadcrumb"><a href="{{ url_for('dashboard') }}">Dashboard</a><span>/</span><span>{{ guild.name }}</span></div>
+  <div class="page-heading">
+    <div><span class="eyebrow">SERVER WORKSPACE</span><h1>{{ guild.name }}</h1><p>Chọn channel và quản lý các nguồn tin tự động.</p></div>
+    <a class="button button-secondary" href="{{ url_for('dashboard') }}">← Dashboard</a>
+  </div>
+  <section class="panel add-feed-panel">
+    <div class="panel-heading"><div><span class="eyebrow">THÊM NGUỒN</span><h2>Kết nối RSS hoặc Atom</h2></div><span class="feature-icon purple">＋</span></div>
+    {% if channels %}
+      <form method="post" class="feed-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label for="feed_url">Địa chỉ RSS/Atom hoặc website</label>
+        <input id="feed_url" name="feed_url" type="url" placeholder="https://example.com/feed.xml" maxlength="2048" required>
+        <label for="channel_id">Gửi bài mới đến</label>
+        <select id="channel_id" name="channel_id" required>
+          {% for channel in channels %}<option value="{{ channel.id }}"># {{ channel.name }}</option>{% endfor %}
+        </select>
+        <div class="form-footer"><span>Chỉ nhập nguồn công khai qua HTTP/HTTPS.</span><button class="button" type="submit">Thêm feed <span aria-hidden="true">→</span></button></div>
+      </form>
+    {% else %}
+      <div class="empty-inline">Bot chưa có quyền truy cập channel văn bản nào trong server này. Hãy mời bot hoặc kiểm tra quyền xem/gửi tin nhắn.</div>
+    {% endif %}
+  </section>
+
+  <section class="panel feed-panel">
+    <div class="panel-heading"><div><span class="eyebrow">RSS / ATOM</span><h2>Nguồn trong server</h2></div><span class="count-pill">{{ feeds|length }} nguồn</span></div>
+    {% if feeds %}
+      <div class="managed-feed-list">
+        {% for feed in feeds %}
+          <article class="managed-feed">
+            <div class="feed-badge">↗</div>
+            <div class="managed-feed-info"><a class="feed-title" href="{{ feed.get_link_feed() }}" target="_blank" rel="noopener noreferrer">{{ feed.get_title_feed() }}</a><small>{{ feed.get_link_feed() }}</small><span class="channel-tag"># {{ channels|selectattr('id', 'equalto', feed.get_channel_id())|map(attribute='name')|first|default(feed.get_channel_id(), true) }}</span></div>
+            <form method="post" action="{{ url_for('delete_feed', guild_id=guild.id) }}" onsubmit="return confirm('Tắt feed này? Dữ liệu cũ vẫn được lưu.');">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="channel_id" value="{{ feed.get_channel_id() }}">
+              <input type="hidden" name="link_atom_feed" value="{{ feed.get_link_atom_feed() }}">
+              <button class="button-danger" type="submit">Tắt feed</button>
+            </form>
+          </article>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="empty-state"><span class="empty-icon">⌁</span><h3>Chưa có nguồn tin trong server</h3><p>Thêm RSS/Atom phía trên để bot bắt đầu theo dõi.</p></div>
+    {% endif %}
+  </section>
+</section>
+{% endblock %}

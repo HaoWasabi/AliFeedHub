@@ -66,12 +66,22 @@ Table color{
 Ref: color.hex_color - server.server_id
 
 Table user{
-  user_id string [pk]
-  user_name string
+  discord_id string [pk]
+  username string
+  global_name string
+  avatar_url string
+  created_time datetime
+}
+
+Table subscription{
+  discord_id string [pk, ref: > user.discord_id]
+  plan_code string
+  status string
+  created_time datetime
 }
 
 Table user_premium{
-  user_id string [ref: - TransactionHistory.id_transaction]
+  discord_id string [ref: > user.discord_id]
   premium_id string [ref: - premium.premium_id]
   date_registered datetime
 }
@@ -92,7 +102,7 @@ Table QRPaycode{
   date_created date
 }
 
-Ref: QRPaycode.qr_code > user.user_id
+Ref: QRPaycode.qr_code > user.discord_id
 
 Table TransactionHistory{
   id_transaction string [pk]

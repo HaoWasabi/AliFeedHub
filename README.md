@@ -30,11 +30,24 @@ ReadRSS Lite là phiên bản miễn phí của Aiko (ReadRSS) - một bot Disco
 ```
 DISCORD_TOKEN=your_bot_token_here
 FIREBASE_CREDENTIALS=your_firebase_service_account_json
+DISCORD_CLIENT_ID=your_discord_application_client_id
+DISCORD_CLIENT_SECRET=your_discord_application_client_secret
+DISCORD_REDIRECT_URI=http://localhost:8080/auth/discord/callback
+FLASK_SECRET_KEY=replace_with_a_random_secret
+WEB_HOST=127.0.0.1
+WEB_PORT=8080
 ```
+Generate the Flask key with `python -c "import secrets; print(secrets.token_hex(32))"`. A placeholder value must not be used in production.
 
-5. Run the bot:
+5. In Discord Developer Portal, register the redirect URI above and enable OAuth scopes `identify` and `guilds`. Invite the bot to your server with View Channels, Send Messages, and Embed Links permissions.
+
+6. Run the bot and website:
     Chạy bot:
-    `python main.py`
+    `python src/main.py`
+
+The website uses Discord OAuth2 and stores the Discord account ID and profile in SQLite. OAuth tokens are held in process memory; signing out or restarting the app requires signing in again. Configure `COOKIE_SECURE=true` when serving the site over HTTPS. Keep all credentials in `.env`, never in source control.
+
+The MVP includes a dashboard for authorized Discord servers and RSS/Atom feeds. Billing currently displays plans and records Pro requests as `pending`; it does not collect payments or activate paid features.
 
 
 ## **New Features / Tính năng mới**

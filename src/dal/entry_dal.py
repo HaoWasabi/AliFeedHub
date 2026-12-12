@@ -165,3 +165,31 @@ class EntryDAL(BaseDAL):
             return []
         finally:
             self.close_connection()
+
+    def get_recent_entries_by_channel_ids(
+        self, channel_ids: List[str], limit: int = 8
+    ) -> List[EntryDTO]:
+        if not channel_ids:
+            return []
+        self.open_connection()
+        try:
+            placeholders = ",".join("?" for _ in channel_ids)
+            self.cursor.execute(f"""
+                SELECT * FROM tbl_entry
+                WHERE channel_id IN ({placeholders})
+                ORDER BY created_time DESC
+                LIMIT ?
+            """, (*channel_ids, limit))
+            rows = self.cursor.fetchall()
+            return [
+                EntryDTO(
+                    row[0], row[1], row[2], row[3], row[4], row[5],
+                    row[6], row[7], row[8],
+                )
+                for row in rows
+            ]
+        except sqlite3.Error as e:
+            logger.error(f"Error fetching recent entries from 'tbl_entry': {e}")
+            return []
+        finally:
+            self.close_connection()

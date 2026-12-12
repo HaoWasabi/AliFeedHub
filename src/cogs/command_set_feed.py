@@ -86,7 +86,7 @@ class CommandSetFeed(CommandsCog):
                 channel_name = channel.name
 
             server_dto = ServerDTO(server_id, server_name)
-            channel_dto = ChannelDTO(channel_id, channel_name, server_dto.get_server_id())
+            channel_dto = ChannelDTO(channel_id, server_dto.get_server_id(), channel_name)
 
             ServerBLL().insert_server(server_dto)
             ChannelBLL().insert_channel(channel_dto)

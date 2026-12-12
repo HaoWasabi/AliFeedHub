@@ -39,7 +39,7 @@ class Events(CommandsCog):
 
                 # Handle each channel
                 for channel in guild.channels:
-                    channel_dto = ChannelDTO(str(channel.id), channel.name, str(guild.id))
+                    channel_dto = ChannelDTO(str(channel.id), str(guild.id), channel.name)
                     matching_channel = next((ch for ch in list_channel if ch.get_channel_id() == channel_dto.get_channel_id()), None)
 
                     if matching_channel and matching_channel.get_channel_name() != channel_dto.get_channel_name():

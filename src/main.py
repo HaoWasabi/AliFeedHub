@@ -5,8 +5,10 @@ import asyncio
 import nextcord
 from nextcord.ext import commands
 from dotenv import load_dotenv
-from flask import Flask
 from threading import Thread
+from web.app import app
+from bll.subscription_bll import SubscriptionBLL
+from bll.user_bll import UserBLL
 
 # Load environment variables
 load_dotenv()
@@ -47,19 +49,13 @@ async def on_ready():
         traceback.print_exc()
 
 
-# --- Web server để GitHub Actions ping ---
-app = Flask(__name__)
-
-
-@app.route('/')
-def home():
-    return "Bot is alive!"
-
-
 def run_flask():
-    # Ẩn log Flask nếu không muốn spam
     logging.getLogger('werkzeug').setLevel(logging.ERROR)
-    app.run(host='0.0.0.0', port=8080)
+    app.run(
+        host=os.getenv('WEB_HOST', '0.0.0.0'),
+        port=int(os.getenv('WEB_PORT', '8080')),
+        use_reloader=False,
+    )
 
 
 # --- Load cogs ---
@@ -87,6 +83,8 @@ async def load_cogs():
 
 # --- Main ---
 async def main():
+    UserBLL()
+    SubscriptionBLL()
     TOKEN = os.getenv('DISCORD_TOKEN')
     if not TOKEN:
         logger.error("DISCORD_TOKEN not found in .env file.")
@@ -100,8 +98,7 @@ async def main():
 
 
 if __name__ == "__main__":
-    # Start Flask server in a separate thread
-    flask_thread = Thread(target=run_flask)
+    flask_thread = Thread(target=run_flask, daemon=True)
     flask_thread.start()
 
     # Run bot

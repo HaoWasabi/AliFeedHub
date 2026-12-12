@@ -9,7 +9,7 @@ from utils.text_processor import TextProcessor
 import google.generativeai as genai
 import os
 
-base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # Lấy thư mục gốc của dự án
+base_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 prompt = os.path.join(base_dir, "prompt.txt")
 if not os.path.exists(prompt):
     raise FileNotFoundError(f"Prompt file not found at {prompt}")
@@ -22,7 +22,10 @@ class GetRSS:
         scraper = cloudscraper.create_scraper()
         response = scraper.get(url)
         soup = BeautifulSoup(response.text, 'html.parser')
-        rss_link = soup.find('link', attrs={'type': 'application/rss+xml'})
+        rss_link = (
+            soup.find('link', attrs={'type': 'application/rss+xml'})
+            or soup.find('link', attrs={'type': 'application/atom+xml'})
+        )
         return rss_link['href'] if rss_link else None  # type: ignore
 
     def get_rss_link(self) -> Optional[str]:
@@ -211,6 +214,8 @@ def analyze_rss_link(rss_link: str, num_entries: int = 5, prompt_file: str = "pr
             return "Không có dữ liệu để phân tích."
 
         # load prompt gốc
+        if not os.path.isabs(prompt_file):
+            prompt_file = os.path.join(base_dir, prompt_file)
         if not os.path.exists(prompt_file):
             return f"Prompt file '{prompt_file}' not found."
         with open(prompt_file, "r", encoding="utf-8") as f:
