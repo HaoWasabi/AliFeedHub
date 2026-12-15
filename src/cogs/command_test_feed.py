@@ -5,7 +5,7 @@ import nextcord
 from nextcord import Interaction, SlashOption
 from gui.embed_feed import EmbedFeed
 from utils.commands_cog import CommandsCog
-from utils.handle_rss import get_rss_link, read_rss_link
+from utils.handle_rss import FeedFetchError, get_rss_link, read_rss_link
 
 logger = logging.getLogger("CommandTestFeed")
 
@@ -17,10 +17,15 @@ class CommandTestFeed(CommandsCog):
         server_id = guild.id if guild else user.id 
         try:
             feed_data = read_rss_link(rss_link=link_rss)
-            if not feed_data or not all(feed_data):
-                raise TypeError("Feed data is incomplete or None")
-            
+            if not feed_data:
+                await ctx.send("No feed data was returned.")
+                return
+
             feed_dto, entry_dto = feed_data
+            if entry_dto is None:
+                await ctx.send("This feed has no entries to preview.")
+                return
+
             embed = EmbedFeed(
                 id_server=server_id, 
                 feed_dto=feed_dto, 
@@ -28,9 +33,9 @@ class CommandTestFeed(CommandsCog):
             )
             await ctx.send(embed=embed)
 
-        except Exception as e:
-            await ctx.send(f"Error: {e}")
-            logger.error(f"Error: {e}")
+        except (FeedFetchError, ValueError, nextcord.HTTPException) as exc:
+            await ctx.send(f"Unable to read or send this feed: {exc}")
+            logger.exception("Could not test feed %s", link_rss)
 
     @commands.command(name="test")
     async def command_test(self, ctx, url: Optional[str] = None):

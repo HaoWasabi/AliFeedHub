@@ -3,6 +3,11 @@
 Ali Feed Hub là bot Discord nhận tin từ các nguồn RSS/Atom và tự động gửi bài viết mới vào channel đã chọn. Dự án cũng có dashboard Flask để quản lý feed bằng Discord OAuth, và có thể dùng Gemini để tóm tắt nội dung RSS.
 
 Bot kiểm tra feed định kỳ mỗi 60 giây. Dữ liệu được lưu trong SQLite.
+Khi gặp lỗi mạng hoặc máy chủ tạm thời, bot thử đọc feed tối đa 3 lần với
+backoff tăng dần; nếu cùng một feed tiếp tục lỗi trong 24 giờ, bot gửi một cảnh
+báo vào channel đang theo dõi feed.
+Thời điểm lỗi và trạng thái cảnh báo được lưu trong SQLite để không bị mất khi
+bot khởi động lại; khi feed hoạt động lại, trạng thái lỗi được xóa.
 
 ## Giao diện
 

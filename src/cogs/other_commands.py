@@ -1,5 +1,6 @@
 import logging
 import nextcord
+import requests
 from nextcord.ext import commands
 from utils.handle_rss import get_rss_link
 from gui.embed_custom import EmbedCustom
@@ -36,18 +37,21 @@ class OtherCommands(CommandsCog):  # Đảm bảo kế thừa từ CommandsCog
             return
         try:
             await ctx.send(self.get_rss(url))
-        except Exception as e:
-            await ctx.send(f"Error: {e}")
-            logger.error(f"Error: {e}")
+        except (requests.RequestException, nextcord.HTTPException) as exc:
+            await ctx.send(f"Unable to retrieve the RSS link: {exc}")
+            logger.exception("Could not retrieve RSS link for %s", url)
 
     @nextcord.slash_command(name="getrss", description="Get the RSS link of a website")
     async def slash_command_get_rss(self, interaction, url: str):
         await interaction.response.defer()
         try:
             await interaction.followup.send(self.get_rss(url))
-        except Exception as e:
-            await interaction.followup.send(f"Error: {e}", ephemeral=True)
-            logger.error(f"Error: {e}")
+        except (requests.RequestException, nextcord.HTTPException) as exc:
+            await interaction.followup.send(
+                f"Unable to retrieve the RSS link: {exc}",
+                ephemeral=True,
+            )
+            logger.exception("Could not retrieve RSS link for %s", url)
 
     @nextcord.slash_command(name="help", description="List of commands")
     async def help(self, interaction):
@@ -67,9 +71,12 @@ command prefix `{self.bot.command_prefix}`
                 '''
             )
             await interaction.followup.send(embed=embed, view=ButtonOfHelpCommnad())
-        except Exception as e:
-            await interaction.followup.send(f"An error occurred: {e}", ephemeral=True)
-            logger.error(f"Error: {e}")
+        except nextcord.HTTPException:
+            logger.exception("Could not send help response")
+            await interaction.followup.send(
+                "An error occurred while sending the help response.",
+                ephemeral=True,
+            )
 
 async def setup(bot):
     try:

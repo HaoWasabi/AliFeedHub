@@ -9,7 +9,7 @@ from bll.server_bll import ServerBLL
 from dto.server_dto import ServerDTO
 from dto.channel_dto import ChannelDTO
 from utils.commands_cog import CommandsCog
-from utils.handle_rss import get_rss_link, read_rss_link
+from utils.handle_rss import FeedFetchError, get_rss_link, read_rss_link
 
 logger = logging.getLogger("CommandSetFeed")
 
@@ -101,9 +101,9 @@ class CommandSetFeed(CommandsCog):
                 await source.send(f"RSS feed has been set up for **{user.name}** channel.")
             return 
 
-        except Exception as e:
-            await source.send(f"An error occurred: {e}")
-            logger.error(f"Error: {e}")
+        except (FeedFetchError, ValueError, nextcord.HTTPException) as exc:
+            await source.send(f"Unable to set up this feed: {exc}")
+            logger.exception("Could not set up feed %s", link_rss)
 
 async def setup(bot):
     """Hàm khởi tạo để thêm cog vào bot."""

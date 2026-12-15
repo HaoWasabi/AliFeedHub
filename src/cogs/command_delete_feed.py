@@ -1,5 +1,6 @@
 from calendar import c
 import logging
+import sqlite3
 import nextcord
 from nextcord.ext import commands
 from nextcord import DMChannel, Interaction, SlashOption, TextChannel
@@ -67,9 +68,9 @@ class CommandDeleteFeed(CommandsCog):
         
             await source.send(f"Successfully deleted feed(s) from channel.")
         
-        except Exception as e:
-            await source.send(f"An error occurred: {e}")
-            logger.error(f"Error: {e}")
+        except (sqlite3.Error, nextcord.HTTPException) as exc:
+            await source.send(f"Unable to delete the feed: {exc}")
+            logger.exception("Could not delete feed")
                   
 async def setup(bot):
     try:

@@ -63,9 +63,9 @@ class CommandAnalyzeRSS(CommandsCog):
             msg = f"**Kết quả phân tích RSS**\n🔗 **Feed**: {link_rss}\n\n{result}"
             await source.send(msg)
 
-        except Exception as e:
-            await source.send(f"Đã xảy ra lỗi khi phân tích RSS: {e}")
-            logger.error(f"AnalyzeRSS Error: {e}")
+        except Exception:
+            logger.exception("Could not analyze RSS feed %s", link_rss)
+            await source.send("Đã xảy ra lỗi khi phân tích RSS. Vui lòng thử lại sau.")
 
 async def setup(bot):
     """Hàm khởi tạo để thêm cog vào bot."""

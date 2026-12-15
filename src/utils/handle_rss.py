@@ -1,6 +1,7 @@
 import re
 import feedparser
 import cloudscraper
+import requests
 from bs4 import BeautifulSoup
 from typing import List, Optional, Tuple
 from dto.feed_dto import FeedDTO
@@ -13,6 +14,36 @@ base_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__fil
 prompt = os.path.join(base_dir, "prompt.txt")
 if not os.path.exists(prompt):
     raise FileNotFoundError(f"Prompt file not found at {prompt}")
+
+
+class FeedFetchError(Exception):
+    """Raised when a feed cannot be fetched or parsed as RSS/Atom."""
+
+
+class TransientFeedFetchError(FeedFetchError):
+    """Raised when a temporary network or server error prevents a feed fetch."""
+
+
+def _parse_feed(rss_link: str):
+    try:
+        response = requests.get(rss_link, timeout=(5, 15))
+        response.raise_for_status()
+    except requests.HTTPError as exc:
+        status_code = exc.response.status_code if exc.response is not None else None
+        error_type = (
+            TransientFeedFetchError
+            if status_code in (408, 429) or (status_code is not None and status_code >= 500)
+            else FeedFetchError
+        )
+        raise error_type(f"Unable to fetch feed: {exc}") from exc
+    except requests.RequestException as exc:
+        raise TransientFeedFetchError(f"Unable to fetch feed: {exc}") from exc
+
+    feed = feedparser.parse(response.content)
+    if feed.bozo and not feed.feed and not feed.entries:
+        raise FeedFetchError("The response is not a valid RSS/Atom feed")
+    return feed
+
 
 class GetRSS:
     def __init__(self, url: str):
@@ -53,7 +84,7 @@ def read_rss_link(url: Optional[str] = None, rss_link: Optional[str] = None) -> 
     if not rss_link:
         raise ValueError("Cần cung cấp 'url' hoặc 'rss_link'")
 
-    feed = feedparser.parse(rss_link)
+    feed = _parse_feed(rss_link)
 
     # Lấy logo an toàn (RSS/Atom có thể khác khóa)
     logo_url = ""
@@ -131,7 +162,7 @@ def read_rss_entries(rss_link: str, limit: int = 5) -> Tuple[FeedDTO, List[Entry
     if not rss_link:
         raise ValueError("Thiếu rss_link")
 
-    feed = feedparser.parse(rss_link)
+    feed = _parse_feed(rss_link)
 
     # Tạo FeedDTO giống logic read_rss_link
     logo_url = ""
@@ -205,42 +236,38 @@ def analyze_rss_link(rss_link: str, num_entries: int = 5, prompt_file: str = "pr
     Phân tích trực tiếp dữ liệu từ RSS link bằng Gemini.
     Dùng read_rss_entries để lấy dữ liệu rồi build prompt.
     """
-    try:
-        if not rss_link:
-            return "Thiếu rss_link để phân tích."
+    if not rss_link:
+        return "Thiếu rss_link để phân tích."
 
-        feed_dto, entries = read_rss_entries(rss_link, limit=num_entries)
-        if not entries:
-            return "Không có dữ liệu để phân tích."
+    _, entries = read_rss_entries(rss_link, limit=num_entries)
+    if not entries:
+        return "Không có dữ liệu để phân tích."
 
-        # load prompt gốc
-        if not os.path.isabs(prompt_file):
-            prompt_file = os.path.join(base_dir, prompt_file)
-        if not os.path.exists(prompt_file):
-            return f"Prompt file '{prompt_file}' not found."
-        with open(prompt_file, "r", encoding="utf-8") as f:
-            base_prompt = f.read()
+    # load prompt gốc
+    if not os.path.isabs(prompt_file):
+        prompt_file = os.path.join(base_dir, prompt_file)
+    if not os.path.exists(prompt_file):
+        return f"Prompt file '{prompt_file}' not found."
+    with open(prompt_file, "r", encoding="utf-8") as f:
+        base_prompt = f.read()
 
-        # ghép dữ liệu từ các EntryDTO
-        data_text = "\n\n".join(
-            f"[{e.get_pubdate_entry()}] {e.get_title_entry()}\n{e.get_description_entry()}"
-            for e in entries
-        )
+    # ghép dữ liệu từ các EntryDTO
+    data_text = "\n\n".join(
+        f"[{e.get_pubdate_entry()}] {e.get_title_entry()}\n{e.get_description_entry()}"
+        for e in entries
+    )
 
-        full_prompt = f"{base_prompt}\n\nDữ liệu {len(entries)} bản ghi mới nhất:\n{data_text}"
+    full_prompt = f"{base_prompt}\n\nDữ liệu {len(entries)} bản ghi mới nhất:\n{data_text}"
 
-        # gọi Gemini
-        genai.configure(api_key=os.getenv("GEMINI_API_KEY"))
-        model = genai.GenerativeModel("gemini-2.5-flash")
-        response = model.generate_content(full_prompt)
+    # gọi Gemini
+    genai.configure(api_key=os.getenv("GEMINI_API_KEY"))
+    model = genai.GenerativeModel("gemini-2.5-flash")
+    response = model.generate_content(full_prompt)
 
-        if hasattr(response, "text") and response.text:
-            return response.text
-        elif hasattr(response, "candidates") and response.candidates:
-            parts = response.candidates[0].content.parts
-            if parts:
-                return parts[0].text
-        return "Không nhận được phản hồi từ Gemini."
-    except Exception as e:
-        # Không để exception văng lên ngoài — trả về message dễ đọc
-        return f"Error in analyze_rss_link: {e}"
+    if hasattr(response, "text") and response.text:
+        return response.text
+    elif hasattr(response, "candidates") and response.candidates:
+        parts = response.candidates[0].content.parts
+        if parts:
+            return parts[0].text
+    return "Không nhận được phản hồi từ Gemini."

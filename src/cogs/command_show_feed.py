@@ -5,7 +5,7 @@ from nextcord import Interaction, ui, DMChannel
 from bll.feed_bll import FeedBLL
 from gui.embed_custom import EmbedCustom
 from utils.commands_cog import CommandsCog
-from utils.handle_rss import analyze_rss_link  # ✅ dùng phân tích RSS
+from utils.handle_rss import FeedFetchError, analyze_rss_link
 
 logger = logging.getLogger("CommandShowChannel")
 
@@ -53,9 +53,12 @@ class CommandShowChannel(CommandsCog):
                         ephemeral=True
                     )
 
-            except Exception as e:
-                logger.error(f"Error in AnalyzeModal: {e}")
-                await interaction.followup.send(f"⚠️ Lỗi khi phân tích: {e}", ephemeral=True)
+            except (FeedFetchError, ValueError, nextcord.HTTPException) as exc:
+                logger.exception("Could not analyze feed from modal")
+                await interaction.followup.send(
+                    f"⚠️ Không thể phân tích feed: {exc}",
+                    ephemeral=True,
+                )
 
     class AnalyzeView(ui.View):
         def __init__(self, feeds, user):
@@ -122,9 +125,9 @@ class CommandShowChannel(CommandsCog):
             view = self.AnalyzeView(feeds, user)
             await ctx.send(embed=embed, view=view)
 
-        except Exception as e:
-            await ctx.send(f"An error occurred: {e}")
-            logger.error(f"Error: {e}")
+        except (ValueError, nextcord.HTTPException) as exc:
+            logger.exception("Could not list feeds")
+            await ctx.send(f"Unable to list feeds: {exc}")
 
 async def setup(bot):
     try:

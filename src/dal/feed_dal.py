@@ -1,5 +1,6 @@
 import sqlite3
-from typing import List, Optional
+import time
+from typing import List, Optional, Tuple
 from dto.feed_dto import FeedDTO
 from .base_dal import BaseDAL, logger
 
@@ -42,6 +43,16 @@ class FeedDAL(BaseDAL):
             self.cursor.execute(
                 "UPDATE tbl_feed SET created_time = CURRENT_TIMESTAMP WHERE created_time IS NULL"
             )
+            self.cursor.execute('''
+                CREATE TABLE IF NOT EXISTS tbl_feed_health(
+                    link_atom_feed TEXT NOT NULL,
+                    channel_id TEXT NOT NULL,
+                    failure_since REAL NOT NULL,
+                    last_error TEXT NOT NULL,
+                    alert_sent INTEGER NOT NULL DEFAULT 0,
+                    PRIMARY KEY (link_atom_feed, channel_id)
+                )
+            ''')
             self.connection.commit()
             logger.info(f"Table 'tbl_feed' created successfully.")
         except sqlite3.Error as e:
@@ -72,8 +83,13 @@ class FeedDAL(BaseDAL):
                               feed_dto.get_logo_feed(), feed_dto.get_pubdate_feed(),
                               feed_dto.get_state(), feed_dto.get_link_feed(),
                               feed_dto.get_link_atom_feed(), feed_dto.get_channel_id()))
+                    updated = self.cursor.rowcount
+                    self.cursor.execute('''
+                        DELETE FROM tbl_feed_health
+                        WHERE link_atom_feed = ? AND channel_id = ?
+                        ''', (feed_dto.get_link_atom_feed(), feed_dto.get_channel_id()))
                     logger.info("Inactive feed record updated in 'tbl_feed'.")
-                    return self.cursor.rowcount > 0
+                    return updated > 0
 
                 self.cursor.execute('''
                     INSERT INTO tbl_feed (link_feed, link_atom_feed, title_feed, description_feed, logo_feed, pubdate_feed, channel_id, is_active, created_time)
@@ -101,6 +117,10 @@ class FeedDAL(BaseDAL):
                 UPDATE tbl_feed SET is_active = 0
                 WHERE link_atom_feed = ? and channel_id = ? AND is_active = 1
                 ''', (link_atom_feed,channel_id))
+                self.cursor.execute(
+                    "DELETE FROM tbl_feed_health WHERE link_atom_feed = ? AND channel_id = ?",
+                    (link_atom_feed, channel_id),
+                )
                 self.connection.commit()
                 logger.info(f"Data deleted from 'tbl_feed' successfully.")
                 return True
@@ -118,6 +138,12 @@ class FeedDAL(BaseDAL):
                 UPDATE tbl_feed SET is_active = 0
                 WHERE link_feed = ? and channel_id = ? AND is_active = 1
                 ''', (link_feed,channel_id))
+                self.cursor.execute('''
+                    DELETE FROM tbl_feed_health
+                    WHERE channel_id = ? AND link_atom_feed IN (
+                        SELECT link_atom_feed FROM tbl_feed WHERE link_feed = ? AND channel_id = ?
+                    )
+                    ''', (channel_id, link_feed, channel_id))
                 self.connection.commit()
                 logger.info(f"Data deleted from 'tbl_feed' successfully.")
                 return True
@@ -135,6 +161,10 @@ class FeedDAL(BaseDAL):
                 UPDATE tbl_feed SET is_active = 0
                 WHERE channel_id = ? AND is_active = 1
                 ''', (channel_id,))
+                self.cursor.execute(
+                    "DELETE FROM tbl_feed_health WHERE channel_id = ?",
+                    (channel_id,),
+                )
                 self.connection.commit()
                 logger.info(f"Data deleted from 'tbl_feed' successfully.")
                 return True
@@ -152,12 +182,69 @@ class FeedDAL(BaseDAL):
                 UPDATE tbl_feed SET is_active = 0
                 WHERE is_active = 1
                 ''')
+                self.cursor.execute("DELETE FROM tbl_feed_health")
                 self.connection.commit()
                 logger.info(f"All data deleted into 'tbl_feed' successfully.")
                 return True
         except sqlite3.Error as e:
             logger.error(f"Error deleting data into 'tbl_feed': {e}")
             return False
+        finally:
+            self.close_connection()
+
+    def record_feed_failure(
+        self, link_atom_feed: str, channel_id: str, error: str
+    ) -> Tuple[float, str, bool]:
+        self.open_connection()
+        try:
+            with self.connection:
+                self.cursor.execute('''
+                    INSERT INTO tbl_feed_health (
+                        link_atom_feed, channel_id, failure_since, last_error
+                    ) VALUES (?, ?, ?, ?)
+                    ON CONFLICT(link_atom_feed, channel_id) DO UPDATE SET
+                        last_error = excluded.last_error
+                    ''', (link_atom_feed, channel_id, time.time(), error[:500]))
+                self.cursor.execute('''
+                    SELECT failure_since, last_error, alert_sent
+                    FROM tbl_feed_health
+                    WHERE link_atom_feed = ? AND channel_id = ?
+                    ''', (link_atom_feed, channel_id))
+                row = self.cursor.fetchone()
+                if row is None:
+                    raise sqlite3.DatabaseError("Feed health state was not saved")
+                return float(row[0]), str(row[1]), bool(row[2])
+        except sqlite3.Error:
+            logger.exception("Could not record feed failure for %s", link_atom_feed)
+            raise
+        finally:
+            self.close_connection()
+
+    def mark_feed_failure_alerted(self, link_atom_feed: str, channel_id: str) -> None:
+        self.open_connection()
+        try:
+            with self.connection:
+                self.cursor.execute('''
+                    UPDATE tbl_feed_health SET alert_sent = 1
+                    WHERE link_atom_feed = ? AND channel_id = ?
+                    ''', (link_atom_feed, channel_id))
+        except sqlite3.Error:
+            logger.exception("Could not mark feed failure alert for %s", link_atom_feed)
+            raise
+        finally:
+            self.close_connection()
+
+    def clear_feed_failure(self, link_atom_feed: str, channel_id: str) -> None:
+        self.open_connection()
+        try:
+            with self.connection:
+                self.cursor.execute('''
+                    DELETE FROM tbl_feed_health
+                    WHERE link_atom_feed = ? AND channel_id = ?
+                    ''', (link_atom_feed, channel_id))
+        except sqlite3.Error:
+            logger.exception("Could not clear feed failure for %s", link_atom_feed)
+            raise
         finally:
             self.close_connection()
             
@@ -170,6 +257,10 @@ class FeedDAL(BaseDAL):
                 WHERE link_atom_feed = ? and channel_id = ? AND is_active = 1
                 ''', (feed_dto.get_link_feed(), feed_dto.get_link_atom_feed(), feed_dto.get_title_feed(), 
                       feed_dto.get_description_feed(), feed_dto.get_logo_feed(), feed_dto.get_pubdate_feed(), link_atom_feed, channel_id))
+                self.cursor.execute(
+                    "DELETE FROM tbl_feed_health WHERE link_atom_feed = ? AND channel_id = ?",
+                    (link_atom_feed, channel_id),
+                )
                 self.connection.commit()
                 logger.info(f"Data updated in 'tbl_feed' successfully.")
                 return True

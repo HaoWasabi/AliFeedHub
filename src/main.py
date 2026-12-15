@@ -21,7 +21,7 @@ intents.guilds = True
 
 # Set up logging
 logging.basicConfig(
-    level=logging.NOTSET,
+    level=logging.INFO,
     format="%(filename)s:%(lineno)d [%(levelname)-s] %(message)s")
 logger = logging.getLogger(__name__)
 
@@ -43,10 +43,8 @@ async def on_ready():
         # Log loaded commands
         logger.info(f"📋 Commands: {[c.name for c in bot.commands]}")
         logger.info(f"⚡ Slash Commands: {[c.name for c in bot.get_application_commands()]}")
-    except Exception as e:
-        logger.error(f"❌ Failed to sync commands: {e}")
-        import traceback
-        traceback.print_exc()
+    except Exception:
+        logger.exception("❌ Failed to sync commands")
 
 
 def run_flask():
@@ -75,10 +73,8 @@ async def load_cogs():
             if result is not None:
                 await result  # Only await if it returns something
             logger.info(f'✅ Successfully loaded extension {cog_name}')
-        except Exception as e:
-            logger.error(f'❌ Failed to load extension {cog_name}: {e}')
-            import traceback
-            traceback.print_exc()
+        except Exception:
+            logger.exception("❌ Failed to load extension %s", cog_name)
 
 
 # --- Main ---

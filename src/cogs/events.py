@@ -1,5 +1,8 @@
 import logging
 import asyncio
+import time
+from typing import Optional, Tuple
+import nextcord
 from nextcord.ext import commands, tasks
 from dto.channel_dto import ChannelDTO
 from dto.server_dto import ServerDTO
@@ -8,10 +11,36 @@ from bll.server_bll import ServerBLL
 from bll.feed_bll import FeedBLL
 from bll.entry_bll import EntryBLL
 from gui.embed_feed import EmbedFeed
+from dto.entry_dto import EntryDTO
+from dto.feed_dto import FeedDTO
 from utils.commands_cog import CommandsCog
-from utils.handle_rss import read_rss_link
+from utils.handle_rss import FeedFetchError, TransientFeedFetchError, read_rss_link
 
 logger = logging.getLogger("Events")
+FEED_FETCH_ATTEMPTS = 3
+FEED_FAILURE_ALERT_AFTER_SECONDS = 24 * 60 * 60
+
+
+async def _read_feed_with_retry(
+    rss_link: str,
+) -> Optional[Tuple[FeedDTO, Optional[EntryDTO]]]:
+    for attempt in range(FEED_FETCH_ATTEMPTS):
+        try:
+            return await asyncio.to_thread(read_rss_link, rss_link=rss_link)
+        except TransientFeedFetchError as exc:
+            if attempt == FEED_FETCH_ATTEMPTS - 1:
+                raise
+            delay = 2 ** attempt
+            logger.warning(
+                "Transient feed failure; retrying %s/%s in %s seconds for %s: %s",
+                attempt + 1,
+                FEED_FETCH_ATTEMPTS,
+                delay,
+                rss_link,
+                exc,
+            )
+            await asyncio.sleep(delay)
+    raise RuntimeError("Feed retry loop exited without a result")
 
 class Events(CommandsCog):
     def __init__(self, bot: commands.Bot):
@@ -45,19 +74,46 @@ class Events(CommandsCog):
                     if matching_channel and matching_channel.get_channel_name() != channel_dto.get_channel_name():
                         channel_bll.update_channel(channel_dto)
 
-        except Exception as e:
-            logger.exception(f"Error loading guilds: {e}")
+        except Exception:
+            logger.exception("Unexpected error loading guilds")
 
     # ---------------- Feed Helpers ---------------- #
     async def _process_feed_and_send(self, feed, entry_bll: EntryBLL, target, id_server: str):
         """Đọc RSS feed và gửi embed đến target (channel hoặc user)."""
         try:
-            feed_data = read_rss_link(rss_link=feed.get_link_atom_feed())
-            if not feed_data or not all(feed_data):
-                logger.warning(f"Incomplete feed data for {feed.get_link_atom_feed()}")
+            feed_url = feed.get_link_atom_feed()
+            channel_id = str(target.id)
+            try:
+                feed_data = await _read_feed_with_retry(feed_url)
+            except FeedFetchError as exc:
+                state = FeedBLL().record_feed_failure(feed_url, channel_id, str(exc))
+                failure_since, last_error, alert_sent = state
+                logger.error("Feed unavailable: %s (%s)", feed_url, exc)
+                if (
+                    not alert_sent
+                    and time.time() - failure_since >= FEED_FAILURE_ALERT_AFTER_SECONDS
+                ):
+                    try:
+                        await target.send(
+                            f"⚠️ Feed **{feed.get_title_feed()}** has been unavailable "
+                            f"for at least 24 hours. Last error: {last_error[:300]}"
+                        )
+                    except nextcord.HTTPException:
+                        logger.exception("Could not send prolonged feed failure alert for %s", feed_url)
+                    else:
+                        FeedBLL().mark_feed_failure_alerted(feed_url, channel_id)
+                        logger.error("Feed has been unavailable for at least 24 hours: %s", feed_url)
+                return
+
+            FeedBLL().clear_feed_failure(feed_url, channel_id)
+            if not feed_data:
+                logger.warning("Feed returned no data: %s", feed_url)
                 return
 
             feed_dto, entry_dto = feed_data
+            if entry_dto is None:
+                return
+
             entry_dto.set_channel_id(str(target.id))
 
             if entry_bll.insert_entry(entry_dto):  # Chỉ gửi khi insert thành công
@@ -71,8 +127,8 @@ class Events(CommandsCog):
                 logger.info(f"✅ Sent feed to {getattr(target, 'name', 'DM')} ({target.id})")
                 logger.debug(f"Inserted entry: {entry_dto.__dict__}")
 
-        except Exception as e:
-            logger.exception(f"Error processing feed {feed.get_link_atom_feed()}: {e}")
+        except Exception:
+            logger.exception("Unexpected error processing feed %s", feed.get_link_atom_feed())
 
     async def load_dm_feed(self, list_feed, user_id: int):
         """Load và gửi feed đến user qua DM."""
@@ -81,8 +137,8 @@ class Events(CommandsCog):
             user = await self.bot.fetch_user(user_id)
             for feed in list_feed:
                 await self._process_feed_and_send(feed, entry_bll, user, id_server=str(user.id))
-        except Exception as e:
-            logger.exception(f"Error fetching user for DM {user_id}: {e}")
+        except Exception:
+            logger.exception("Unexpected error fetching user for DM %s", user_id)
 
     async def load_server_feed(self, list_feed, channel):
         """Load và gửi feed đến channel trong server."""
@@ -90,8 +146,8 @@ class Events(CommandsCog):
         try:
             for feed in list_feed:
                 await self._process_feed_and_send(feed, entry_bll, channel, id_server=str(channel.guild.id))
-        except Exception as e:
-            logger.exception(f"Error processing server channel {channel.id}: {e}")
+        except Exception:
+            logger.exception("Unexpected error processing server channel %s", channel.id)
 
     async def load_list_feed(self):
         """Lấy danh sách feed từ DB và gửi đến các channel/DM tương ứng."""
@@ -113,8 +169,8 @@ class Events(CommandsCog):
                 else:  # DM channel
                     await self.load_dm_feed(list_feed, int(channel_id))
 
-        except Exception as e:
-            logger.exception(f"Error loading feed list: {e}")
+        except Exception:
+            logger.exception("Unexpected error loading feed list")
 
     # ---------------- Background Task ---------------- #
     @tasks.loop(seconds=60)

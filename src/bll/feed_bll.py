@@ -1,8 +1,7 @@
 from bll.singleton import Singleton
 from dto.feed_dto import FeedDTO
 from dal.feed_dal import FeedDAL
-from typing import Optional
-from typing import List
+from typing import List, Optional, Tuple
 
 class FeedBLL(Singleton):
     def __init__(self):
@@ -36,3 +35,12 @@ class FeedBLL(Singleton):
     
     def get_all_feed_by_channel_id(self, channel_id: str) -> List[FeedDTO]:
         return self.__feedDAL.get_all_feed_by_channel_id(channel_id)
+
+    def record_feed_failure(self, link_atom_feed: str, channel_id: str, error: str) -> Tuple[float, str, bool]:
+        return self.__feedDAL.record_feed_failure(link_atom_feed, channel_id, error)
+
+    def mark_feed_failure_alerted(self, link_atom_feed: str, channel_id: str) -> None:
+        self.__feedDAL.mark_feed_failure_alerted(link_atom_feed, channel_id)
+
+    def clear_feed_failure(self, link_atom_feed: str, channel_id: str) -> None:
+        self.__feedDAL.clear_feed_failure(link_atom_feed, channel_id)
