@@ -16,7 +16,12 @@ from cogs.events import (
     _read_feed_with_retry,
 )
 from dal.feed_dal import FeedDAL
-from utils.handle_rss import FeedFetchError, TransientFeedFetchError, _parse_feed
+from utils.handle_rss import (
+    FeedFetchError,
+    TransientFeedFetchError,
+    _parse_feed,
+    read_rss_entries,
+)
 
 
 class FeedErrorHandlingTests(unittest.IsolatedAsyncioTestCase):
@@ -25,7 +30,7 @@ class FeedErrorHandlingTests(unittest.IsolatedAsyncioTestCase):
 
         with (
             patch(
-                "cogs.events.read_rss_link",
+                "cogs.events.read_rss_entries",
                 side_effect=[
                     TransientFeedFetchError("temporary"),
                     TransientFeedFetchError("temporary"),
@@ -106,9 +111,34 @@ class FeedErrorHandlingTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(feed.feed.title, "Example")
 
+    def test_reads_all_entries_and_uses_guid_without_a_link(self):
+        response = Mock()
+        response.content = (
+            b"<rss version='2.0'><channel><title>Example</title>"
+            b"<item><guid isPermaLink='false'>entry-1</guid><title>One</title></item>"
+            b"<item><guid isPermaLink='false'>entry-2</guid><title>Two</title></item>"
+            b"</channel></rss>"
+        )
+
+        with patch("utils.handle_rss.requests.get", return_value=response):
+            _, entries = read_rss_entries(
+                "https://example.com/feed.xml",
+                limit=None,
+            )
+
+        self.assertEqual(len(entries), 2)
+        self.assertEqual(
+            [entry.get_entry_key() for entry in entries],
+            [
+                "https://example.com/feed.xml::entry-1",
+                "https://example.com/feed.xml::entry-2",
+            ],
+        )
+        self.assertEqual([entry.get_link_entry() for entry in entries], ["", ""])
+
     async def test_permanent_feed_errors_are_not_retried(self):
         with patch(
-            "cogs.events.read_rss_link",
+            "cogs.events.read_rss_entries",
             side_effect=FeedFetchError("invalid feed"),
         ) as read_feed:
             with self.assertRaises(FeedFetchError):

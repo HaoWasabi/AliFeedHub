@@ -1,7 +1,7 @@
 import logging
 import asyncio
 import time
-from typing import Optional, Tuple
+from typing import List, Optional, Tuple
 import nextcord
 from nextcord.ext import commands, tasks
 from dto.channel_dto import ChannelDTO
@@ -14,7 +14,7 @@ from gui.embed_feed import EmbedFeed
 from dto.entry_dto import EntryDTO
 from dto.feed_dto import FeedDTO
 from utils.commands_cog import CommandsCog
-from utils.handle_rss import FeedFetchError, TransientFeedFetchError, read_rss_link
+from utils.handle_rss import FeedFetchError, TransientFeedFetchError, read_rss_entries
 
 logger = logging.getLogger("Events")
 FEED_FETCH_ATTEMPTS = 3
@@ -23,10 +23,10 @@ FEED_FAILURE_ALERT_AFTER_SECONDS = 24 * 60 * 60
 
 async def _read_feed_with_retry(
     rss_link: str,
-) -> Optional[Tuple[FeedDTO, Optional[EntryDTO]]]:
+) -> Tuple[FeedDTO, List[EntryDTO]]:
     for attempt in range(FEED_FETCH_ATTEMPTS):
         try:
-            return await asyncio.to_thread(read_rss_link, rss_link=rss_link)
+            return await asyncio.to_thread(read_rss_entries, rss_link, limit=None)
         except TransientFeedFetchError as exc:
             if attempt == FEED_FETCH_ATTEMPTS - 1:
                 raise
@@ -41,6 +41,32 @@ async def _read_feed_with_retry(
             )
             await asyncio.sleep(delay)
     raise RuntimeError("Feed retry loop exited without a result")
+
+
+def _select_entries_to_deliver(
+    entries: List[EntryDTO],
+    statuses: List[Optional[str]],
+    has_history: bool,
+) -> List[EntryDTO]:
+    sent_index = next(
+        (index for index, status in enumerate(statuses) if status == "sent"),
+        None,
+    )
+    pending_indexes = {
+        index for index, status in enumerate(statuses) if status == "pending"
+    }
+
+    if sent_index is not None:
+        selected_indexes = set(range(sent_index)) | pending_indexes
+    elif pending_indexes:
+        selected_indexes = set(range(max(pending_indexes) + 1))
+    elif has_history:
+        selected_indexes = set(range(len(entries)))
+    else:
+        selected_indexes = {0} if entries else set()
+
+    return [entries[index] for index in sorted(selected_indexes)]
+
 
 class Events(CommandsCog):
     def __init__(self, bot: commands.Bot):
@@ -106,26 +132,49 @@ class Events(CommandsCog):
                 return
 
             FeedBLL().clear_feed_failure(feed_url, channel_id)
-            if not feed_data:
-                logger.warning("Feed returned no data: %s", feed_url)
+            feed_dto, entries = feed_data
+            if not entries:
                 return
 
-            feed_dto, entry_dto = feed_data
-            if entry_dto is None:
-                return
+            statuses = [
+                entry_bll.get_entry_delivery_status(entry, channel_id)
+                for entry in entries
+            ]
+            has_history = entry_bll.has_entries_by_feed(
+                feed_dto.get_link_atom_feed(), channel_id
+            )
+            entries_to_deliver = _select_entries_to_deliver(
+                entries,
+                statuses,
+                has_history,
+            )
 
-            entry_dto.set_channel_id(str(target.id))
+            for entry_dto in reversed(entries_to_deliver):
+                entry_dto.set_channel_id(channel_id)
+                entry_bll.insert_entry(entry_dto)
+                if entry_bll.get_entry_delivery_status(entry_dto, channel_id) != "pending":
+                    continue
 
-            if entry_bll.insert_entry(entry_dto):  # Chỉ gửi khi insert thành công
                 embed = EmbedFeed(
                     id_server=id_server,
                     feed_dto=feed_dto,
                     entry_dto=entry_dto,
                 )
                 await target.send(embed=embed)
+                if not entry_bll.mark_entry_sent(entry_dto, channel_id):
+                    logger.error(
+                        "Entry was sent but its delivery status remains pending: %s",
+                        entry_dto.get_entry_key(),
+                    )
+                    continue
 
-                logger.info(f"✅ Sent feed to {getattr(target, 'name', 'DM')} ({target.id})")
-                logger.debug(f"Inserted entry: {entry_dto.__dict__}")
+                entry_dto.set_delivery_status("sent")
+                logger.info(
+                    "Sent feed entry %s to %s (%s)",
+                    entry_dto.get_entry_key(),
+                    getattr(target, "name", "DM"),
+                    target.id,
+                )
 
         except Exception:
             logger.exception("Unexpected error processing feed %s", feed.get_link_atom_feed())

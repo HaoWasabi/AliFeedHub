@@ -1,3 +1,4 @@
+import hashlib
 import re
 import feedparser
 import cloudscraper
@@ -78,6 +79,68 @@ def _first(*vals):
             return v
     return ""
 
+
+def _feed_dto_from_parsed(feed, rss_link: str) -> FeedDTO:
+    logo_url = ""
+    img_obj = feed.feed.get("image")
+    if isinstance(img_obj, dict):
+        logo_url = img_obj.get("href") or img_obj.get("url") or ""
+    logo_url = logo_url or feed.feed.get("logo", "")
+
+    return FeedDTO(
+        link_feed=feed.feed.get("link", "") or rss_link,
+        link_atom_feed=feed.feed.get("id", rss_link),
+        title_feed=feed.feed.get("title", "") or "",
+        description_feed=feed.feed.get("subtitle", "") or feed.feed.get("description", ""),
+        logo_feed=logo_url,
+        pubDate_feed=_first(
+            feed.feed.get("published"),
+            feed.feed.get("updated"),
+            feed.feed.get("pubDate"),
+            feed.feed.get("lastBuildDate"),
+        ),
+    )
+
+
+def _entry_dto_from_parsed(entry, feed_dto: FeedDTO) -> EntryDTO:
+    media_content = ""
+    if getattr(entry, "media_thumbnail", None):
+        media_content = entry.media_thumbnail[0].get("url", "")
+    elif getattr(entry, "media_content", None):
+        media_content = entry.media_content[0].get("url", "")
+
+    if isinstance(entry.get("content"), list) and entry["content"]:
+        content = entry["content"][0].get("value", "")
+    else:
+        content = entry.get("summary", entry.get("description", "")) or ""
+
+    if "github.com" in feed_dto.get_link_atom_feed():
+        content = re.sub(r"\s+", " ", content.replace("\n", " ")).strip()
+
+    pubdate = _first(
+        entry.get("published"),
+        entry.get("updated"),
+        entry.get("pubDate"),
+    )
+    link = entry.get("link", "") or ""
+    identity = _first(entry.get("id"), entry.get("guid"), link)
+    if not identity:
+        identity = f"{pubdate}|{(entry.get('title') or '').strip()}"
+    if not identity.strip("|"):
+        identity = hashlib.sha256(content.encode("utf-8")).hexdigest()
+
+    return EntryDTO(
+        link_entry=link,
+        link_feed=feed_dto.get_link_feed(),
+        link_atom_feed=feed_dto.get_link_atom_feed(),
+        title_entry=(entry.get("title") or "").strip(),
+        description_entry=str(TextProcessor.parse_html(content)),
+        image_entry=media_content,
+        pubdate_entry=pubdate,
+        entry_key=f"{feed_dto.get_link_atom_feed()}::{identity}",
+    )
+
+
 def read_rss_link(url: Optional[str] = None, rss_link: Optional[str] = None) -> Optional[Tuple[FeedDTO, Optional[EntryDTO]]]:
     if url:
         rss_link = get_rss_link(url)
@@ -85,148 +148,25 @@ def read_rss_link(url: Optional[str] = None, rss_link: Optional[str] = None) -> 
         raise ValueError("Cần cung cấp 'url' hoặc 'rss_link'")
 
     feed = _parse_feed(rss_link)
+    feed_dto = _feed_dto_from_parsed(feed, rss_link)
+    entry_dto = _entry_dto_from_parsed(feed.entries[0], feed_dto) if feed.entries else None
+    return feed_dto, entry_dto
 
-    # Lấy logo an toàn (RSS/Atom có thể khác khóa)
-    logo_url = ""
-    img_obj = feed.feed.get("image")
-    if isinstance(img_obj, dict):
-        logo_url = img_obj.get("href") or img_obj.get("url") or ""
-    logo_url = logo_url or feed.feed.get("logo", "")
 
-    description = feed.feed.get("subtitle", "") or feed.feed.get("description", "")
-
-    # PubDate cấp feed: ưu tiên published → updated → pubDate → lastBuildDate
-    feed_pub = _first(
-        feed.feed.get("published"),
-        feed.feed.get("updated"),
-        feed.feed.get("pubDate"),
-        feed.feed.get("lastBuildDate"),
-    )
-
-    feed_dto = FeedDTO(
-        link_feed=feed.feed.get("link", "") or rss_link,
-        link_atom_feed=feed.feed.get("id", rss_link),
-        title_feed=feed.feed.get("title", "") or "",
-        description_feed=description,
-        logo_feed=logo_url,
-        pubDate_feed=feed_pub,
-    )
-
-    # Không có entries → trả về chỉ feed_dto
-    if not feed.entries:
-        return (feed_dto, None)
-
-    entry = feed.entries[0]
-
-    # Ảnh trong entry (media)
-    media_content = ""
-    if getattr(entry, "media_thumbnail", None):
-        media_content = entry.media_thumbnail[0].get("url", "")
-    elif getattr(entry, "media_content", None):
-        media_content = entry.media_content[0].get("url", "")
-
-    # Nội dung entry
-    if isinstance(entry.get("content"), list) and entry["content"]:
-        content = entry["content"][0].get("value", "")
-    else:
-        content = entry.get("summary", entry.get("description", "")) or ""
-
-    # Nếu là link GitHub (Atom) thì gom khoảng trắng
-    if "github.com" in feed_dto.get_link_atom_feed():
-        content = re.sub(r"\s+", " ", content.replace("\n", " ")).strip()
-
-    # PubDate cấp entry: ưu tiên published → updated → pubDate
-    entry_pub = _first(
-        entry.get("published"),
-        entry.get("updated"),
-        entry.get("pubDate"),
-    )
-
-    entry_dto = EntryDTO(
-        link_entry=entry.get("link", ""),
-        link_feed=feed_dto.get_link_feed(),
-        link_atom_feed=feed_dto.get_link_atom_feed(),
-        title_entry=(entry.get("title") or "").strip(),
-        description_entry=str(TextProcessor.parse_html(content)),
-        image_entry=media_content,
-        pubdate_entry=entry_pub,
-    )
-
-    return (feed_dto, entry_dto)
-
-def read_rss_entries(rss_link: str, limit: int = 5) -> Tuple[FeedDTO, List[EntryDTO]]:
+def read_rss_entries(
+    rss_link: str, limit: Optional[int] = 5
+) -> Tuple[FeedDTO, List[EntryDTO]]:
     """
-    Trả về (FeedDTO, [EntryDTO]) cho tối đa `limit` entry đầu tiên (mới nhất theo thứ tự feed.entries).
-    Đây là hàm chuẩn hóa để dùng ở nơi khác (ví dụ analyze).
+    Trả về các entry mới nhất theo thứ tự feed.entries; limit=None lấy toàn bộ.
     """
     if not rss_link:
         raise ValueError("Thiếu rss_link")
 
     feed = _parse_feed(rss_link)
 
-    # Tạo FeedDTO giống logic read_rss_link
-    logo_url = ""
-    img_obj = feed.feed.get("image")
-    if isinstance(img_obj, dict):
-        logo_url = img_obj.get("href") or img_obj.get("url") or ""
-    logo_url = logo_url or feed.feed.get("logo", "")
-
-    description = feed.feed.get("subtitle", "") or feed.feed.get("description", "")
-
-    feed_pub = _first(
-        feed.feed.get("published"),
-        feed.feed.get("updated"),
-        feed.feed.get("pubDate"),
-        feed.feed.get("lastBuildDate"),
-    )
-
-    feed_dto = FeedDTO(
-        link_feed=feed.feed.get("link", "") or rss_link,
-        link_atom_feed=feed.feed.get("id", rss_link),
-        title_feed=feed.feed.get("title", "") or "",
-        description_feed=description,
-        logo_feed=logo_url,
-        pubDate_feed=feed_pub,
-    )
-
-    entries: List[EntryDTO] = []
-    if not feed.entries:
-        return feed_dto, entries
-
-    for entry in feed.entries[:limit]:
-        # Ảnh trong entry (media)
-        media_content = ""
-        if getattr(entry, "media_thumbnail", None):
-            media_content = entry.media_thumbnail[0].get("url", "")
-        elif getattr(entry, "media_content", None):
-            media_content = entry.media_content[0].get("url", "")
-
-        # Nội dung entry
-        if isinstance(entry.get("content"), list) and entry["content"]:
-            content = entry["content"][0].get("value", "")
-        else:
-            content = entry.get("summary", entry.get("description", "")) or ""
-
-        # Nếu là link GitHub (Atom) thì gom khoảng trắng
-        if "github.com" in feed_dto.get_link_atom_feed():
-            content = re.sub(r"\s+", " ", content.replace("\n", " ")).strip()
-
-        entry_pub = _first(
-            entry.get("published"),
-            entry.get("updated"),
-            entry.get("pubDate"),
-        )
-
-        entry_dto = EntryDTO(
-            link_entry=entry.get("link", ""),
-            link_feed=feed_dto.get_link_feed(),
-            link_atom_feed=feed_dto.get_link_atom_feed(),
-            title_entry=(entry.get("title") or "").strip(),
-            description_entry=str(TextProcessor.parse_html(content)),
-            image_entry=media_content,
-            pubdate_entry=entry_pub,
-        )
-        entries.append(entry_dto)
+    feed_dto = _feed_dto_from_parsed(feed, rss_link)
+    parsed_entries = feed.entries if limit is None else feed.entries[:limit]
+    entries = [_entry_dto_from_parsed(entry, feed_dto) for entry in parsed_entries]
 
     return feed_dto, entries
 

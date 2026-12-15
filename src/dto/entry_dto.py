@@ -3,7 +3,7 @@ from types import NotImplementedType
 from typing import Optional
 
 class EntryDTO:
-    def __init__(self, link_entry: str, link_feed: str, link_atom_feed: str, title_entry: str, description_entry: str, image_entry: str, pubdate_entry: datetime, channel_id: Optional[str]=None, created_time: Optional[datetime] = None):
+    def __init__(self, link_entry: str, link_feed: str, link_atom_feed: str, title_entry: str, description_entry: str, image_entry: str, pubdate_entry: datetime, channel_id: Optional[str]=None, created_time: Optional[datetime] = None, entry_key: Optional[str] = None, delivery_status: str = "pending"):
         self.__link_entry = link_entry
         self.__link_feed = link_feed
         self.__link_atom_feed = link_atom_feed
@@ -13,9 +13,11 @@ class EntryDTO:
         self.__pubdate_entry = pubdate_entry
         self.__channel_id = channel_id
         self.__created_time = created_time
+        self.__entry_key = entry_key or link_entry
+        self.__delivery_status = delivery_status
         
     def __str__(self) -> str:
-        return f"EntryDTO(link_entry={self.__link_entry}, link_feed={self.__link_feed}, link_atom_feed={self.__link_atom_feed}, title_entry={self.__title_entry}, description_entry={self.__description_entry}, image_entry={self.__image_entry}, pubdate_entry={self.__pubdate_entry}, channel_id={self.__channel_id}, created_time={self.__created_time})"
+        return f"EntryDTO(link_entry={self.__link_entry}, link_feed={self.__link_feed}, link_atom_feed={self.__link_atom_feed}, title_entry={self.__title_entry}, description_entry={self.__description_entry}, image_entry={self.__image_entry}, pubdate_entry={self.__pubdate_entry}, channel_id={self.__channel_id}, created_time={self.__created_time}, entry_key={self.__entry_key}, delivery_status={self.__delivery_status})"
         
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, EntryDTO):
@@ -29,7 +31,9 @@ class EntryDTO:
             self.__link_feed == other.__link_feed and \
             self.__channel_id == other.__channel_id and \
             self.__created_time == other.__created_time and \
-            self.__link_atom_feed == other.__link_atom_feed
+            self.__link_atom_feed == other.__link_atom_feed and \
+            self.__entry_key == other.__entry_key and \
+            self.__delivery_status == other.__delivery_status
         
     def set_link_entry(self, link_entry: str) -> None:
         self.__link_entry = link_entry
@@ -58,6 +62,12 @@ class EntryDTO:
 
     def set_created_time(self, created_time: datetime) -> None:
         self.__created_time = created_time
+
+    def set_entry_key(self, entry_key: str) -> None:
+        self.__entry_key = entry_key
+
+    def set_delivery_status(self, delivery_status: str) -> None:
+        self.__delivery_status = delivery_status
         
     def get_link_entry(self) -> str:
         return self.__link_entry
@@ -85,4 +95,10 @@ class EntryDTO:
 
     def get_created_time(self) -> Optional[datetime]:
         return self.__created_time
+
+    def get_entry_key(self) -> str:
+        return self.__entry_key
+
+    def get_delivery_status(self) -> str:
+        return self.__delivery_status
     

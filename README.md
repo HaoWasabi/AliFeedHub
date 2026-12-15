@@ -8,6 +8,10 @@ backoff tăng dần; nếu cùng một feed tiếp tục lỗi trong 24 giờ, b
 báo vào channel đang theo dõi feed.
 Thời điểm lỗi và trạng thái cảnh báo được lưu trong SQLite để không bị mất khi
 bot khởi động lại; khi feed hoạt động lại, trạng thái lỗi được xóa.
+Bot lưu từng entry ở trạng thái `pending` trước khi gửi và chuyển sang `sent`
+sau khi Discord chấp nhận tin nhắn; entry đang chờ sẽ được thử lại ở lần kiểm
+tra kế tiếp. Các entry mới được gửi từ cũ đến mới; lần đầu thêm feed vẫn chỉ gửi
+bài mới nhất để tránh phát lại toàn bộ lịch sử.
 
 ## Giao diện
 
