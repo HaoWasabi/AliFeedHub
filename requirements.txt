@@ -4,8 +4,7 @@ feedparser==6.0.11
 nextcord==2.6.0
 python-dotenv==1.0.1
 
-# Firebase and Google services  
-firebase-admin==6.5.0
+# Google Gemini
 google-generativeai>=0.8.0
 
 # Web scraping and HTTP requests (fixed versions for compatibility)
@@ -16,9 +15,3 @@ requests-toolbelt>=0.10.1,<1.0.0
 
 # Web framework
 Flask>=2.3.0,<4.0.0
-
-# Build tools
-setuptools>=73.0.1,<81
-
-# Optional: Fix potential conflicts
-pyrebase4>=4.7.1,<5.0.0
