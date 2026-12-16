@@ -165,6 +165,7 @@ h1, h2, h3, .brand { font-family: "Segoe UI", Arial, sans-serif; }
 .guild-list { display: grid; gap: 8px; }
 .guild-row { display: flex; align-items: center; gap: 11px; min-height: 58px; padding: 8px 10px; border: 1px solid transparent; border-radius: 10px; background: rgba(255,255,255,.025); transition: background .15s, border-color .15s; }
 .guild-row:hover { border-color: rgba(167, 139, 250, .18); background: rgba(167, 139, 250, .07); }
+.guild-row-main { display: flex; flex: 1; align-items: center; gap: 11px; min-width: 0; color: inherit; }
 .guild-avatar { display: grid; width: 36px; height: 36px; flex: 0 0 36px; overflow: hidden; place-items: center; border-radius: 11px; background: #4a4778; color: white; font-weight: 700; }
 .guild-avatar img { width: 100%; height: 100%; object-fit: cover; }
 .guild-info { flex: 1; }
@@ -176,6 +177,8 @@ h1, h2, h3, .brand { font-family: "Segoe UI", Arial, sans-serif; }
 .guild-status-ready { background: rgba(110, 231, 183, .1); color: #75deb4; }
 .guild-status-missing { background: rgba(245, 190, 94, .12); color: #f0c77e; }
 .guild-status-unknown { background: rgba(154, 166, 189, .12); color: #aab5c8; }
+.guild-invite { min-height: 32px; flex: 0 0 auto; padding: 0 11px; font-size: 10px; }
+.guild-invite-error { color: #f0c77e; font-size: 9px; white-space: nowrap; }
 .plan-panel { align-self: stretch; }
 .plan-panel p { margin: 12px 0; color: #b6c0d0; font-size: 12px; }
 .status-label { display: inline-block; padding: 4px 8px; border-radius: 6px; background: rgba(245, 190, 94, .12); color: #f0c77e; font-size: 10px; font-weight: 700; }
@@ -269,6 +272,9 @@ td small { display: block; margin-top: 3px; color: #8290a7; font-size: 10px; }
   .page-heading { align-items: flex-start; flex-direction: column; }
   .page-heading h1 { font-size: 26px; }
   .panel { padding: 16px; }
+  .guild-row { flex-wrap: wrap; }
+  .guild-row-main { flex-basis: 100%; }
+  .guild-invite { margin-left: 47px; }
   .form-footer { align-items: flex-start; flex-direction: column; }
   .managed-feed { align-items: flex-start; flex-wrap: wrap; }
   .managed-feed form { width: 100%; margin-left: 47px; }

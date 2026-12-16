@@ -15,3 +15,4 @@ requests-toolbelt>=0.10.1,<1.0.0
 
 # Web framework
 Flask>=2.3.0,<4.0.0
+cryptography>=42.0.0

@@ -79,6 +79,13 @@ Table login_history{
   login_time datetime
 }
 
+Table oauth_session{
+  auth_id string [pk]
+  discord_id string [ref: > user.discord_id]
+  encrypted_tokens blob
+  updated_time datetime
+}
+
 Table subscription{
   discord_id string [pk, ref: > user.discord_id]
   plan_code string

@@ -51,9 +51,17 @@
     <span>RSS/Atom automation for Discord communities</span>
   </footer>
   <script>
-    document.addEventListener("click", function (event) {
-      const button = event.target.closest("[data-dismiss-flash]");
-      if (button) button.closest(".flash").remove();
+    document.querySelectorAll(".flash").forEach(function (flash) {
+      const timeout = window.setTimeout(function () {
+        flash.remove();
+      }, 10000);
+      const button = flash.querySelector("[data-dismiss-flash]");
+      if (button) {
+        button.addEventListener("click", function () {
+          window.clearTimeout(timeout);
+          flash.remove();
+        });
+      }
     });
   </script>
 </body>

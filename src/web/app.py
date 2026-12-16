@@ -1,12 +1,18 @@
+import base64
+import hashlib
 import ipaddress
+import json
 import logging
 import os
 import secrets
 import threading
 import time
+from datetime import timedelta
+from functools import lru_cache
 from urllib.parse import urlencode, urljoin, urlparse
 
 import requests
+from cryptography.fernet import Fernet, InvalidToken
 from dotenv import load_dotenv
 from flask import (
     Flask,
@@ -25,6 +31,7 @@ from bll.feed_bll import FeedBLL
 from bll.server_bll import ServerBLL
 from bll.subscription_bll import SubscriptionBLL
 from bll.user_bll import UserBLL
+from dal.oauth_session_dal import OAuthSessionDAL
 from dto.channel_dto import ChannelDTO
 from dto.feed_dto import FeedDTO
 from dto.server_dto import ServerDTO
@@ -41,12 +48,13 @@ REQUEST_TIMEOUT = 12
 app = Flask(__name__, template_folder="templates", static_folder="static")
 app.config.update(
     SECRET_KEY=os.getenv("FLASK_SECRET_KEY") or secrets.token_hex(32),
+    PERMANENT_SESSION_LIFETIME=timedelta(days=30),
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax",
     SESSION_COOKIE_SECURE=os.getenv("COOKIE_SECURE", "").lower() in {"1", "true", "yes"},
 )
 if not os.getenv("FLASK_SECRET_KEY"):
-    logger.warning("FLASK_SECRET_KEY is unset; web sessions will be invalidated after restart.")
+    logger.warning("FLASK_SECRET_KEY is unset; persistent Discord login is disabled.")
 
 _oauth_sessions = {}
 _oauth_sessions_lock = threading.Lock()
@@ -65,7 +73,52 @@ def _current_oauth_session():
     if not auth_id:
         return None
     with _oauth_sessions_lock:
-        return _oauth_sessions.get(auth_id)
+        auth_session = _oauth_sessions.get(auth_id)
+    if auth_session:
+        return auth_session
+
+    encrypted_session = OAuthSessionDAL().get_session(auth_id)
+    if not encrypted_session:
+        return None
+    try:
+        auth_session = json.loads(
+            _oauth_token_cipher(app.config["SECRET_KEY"]).decrypt(
+                encrypted_session
+            )
+        )
+    except (InvalidToken, json.JSONDecodeError, UnicodeDecodeError):
+        logger.exception("Unable to decrypt persisted OAuth session %s", auth_id)
+        return None
+    if not isinstance(auth_session, dict) or not auth_session.get("access_token"):
+        logger.error("Persisted OAuth session %s is invalid", auth_id)
+        return None
+    with _oauth_sessions_lock:
+        _oauth_sessions[auth_id] = auth_session
+    return auth_session
+
+
+@lru_cache(maxsize=4)
+def _oauth_token_cipher(secret_key: str) -> Fernet:
+    key_material = hashlib.pbkdf2_hmac(
+        "sha256",
+        secret_key.encode("utf-8"),
+        b"ali-feed-hub/oauth-session/v1",
+        200_000,
+        dklen=32,
+    )
+    return Fernet(base64.urlsafe_b64encode(key_material))
+
+
+def _persist_oauth_session(auth_id: str, auth_session: dict) -> None:
+    encrypted_session = _oauth_token_cipher(app.config["SECRET_KEY"]).encrypt(
+        json.dumps(auth_session).encode("utf-8")
+    )
+    if not OAuthSessionDAL().save_session(
+        auth_id,
+        auth_session["discord_id"],
+        encrypted_session,
+    ):
+        raise RuntimeError("Không thể lưu phiên đăng nhập Discord.")
 
 
 def _login_required():
@@ -99,7 +152,7 @@ def inject_template_data():
     }
 
 
-def _refresh_access_token(auth_session) -> str:
+def _refresh_access_token(auth_session, auth_id=None) -> str:
     if auth_session["expires_at"] > time.time() + 30:
         return auth_session["access_token"]
 
@@ -125,6 +178,8 @@ def _refresh_access_token(auth_session) -> str:
         refresh_token=token_data.get("refresh_token", refresh_token),
         expires_at=time.time() + int(token_data.get("expires_in", 0)),
     )
+    if auth_id:
+        _persist_oauth_session(auth_id, auth_session)
     return auth_session["access_token"]
 
 
@@ -132,7 +187,10 @@ def _discord_user_request(path: str):
     auth_session = _current_oauth_session()
     if not auth_session:
         abort(401)
-    access_token = _refresh_access_token(auth_session)
+    access_token = _refresh_access_token(
+        auth_session,
+        session.get("auth_session_id"),
+    )
     response = requests.get(
         f"{DISCORD_API}/{path.lstrip('/')}",
         headers={"Authorization": f"Bearer {access_token}"},
@@ -196,6 +254,20 @@ def _bot_is_in_guild(guild_id: str):
         return False
     response.raise_for_status()
     return True
+
+
+def _bot_invite_url(guild_id: str) -> str:
+    client_id = os.getenv("DISCORD_BOT_CLIENT_ID") or os.getenv("DISCORD_CLIENT_ID")
+    if not client_id:
+        raise RuntimeError("DISCORD_BOT_CLIENT_ID chưa được cấu hình.")
+    params = {
+        "client_id": client_id,
+        "scope": "bot applications.commands",
+        "permissions": "19456",
+        "guild_id": guild_id,
+        "disable_guild_select": "true",
+    }
+    return f"{DISCORD_OAUTH}/authorize?{urlencode(params)}"
 
 
 def _validate_feed_url(value: str) -> str:
@@ -295,6 +367,12 @@ def index():
 
 @app.route("/login")
 def login():
+    if not os.getenv("FLASK_SECRET_KEY"):
+        flash(
+            "Hãy cấu hình FLASK_SECRET_KEY cố định để duy trì đăng nhập sau khi khởi động lại.",
+            "error",
+        )
+        return redirect(url_for("index"))
     if not _oauth_configured():
         flash("Discord OAuth chưa được cấu hình trong biến môi trường.", "error")
         return redirect(url_for("index"))
@@ -323,6 +401,12 @@ def discord_callback():
             "Không thể xác minh phiên đăng nhập Discord. Hãy bắt đầu đăng nhập từ nút "
             "trên Ali Feed Hub và dùng cùng một địa chỉ truy cập (localhost hoặc 127.0.0.1).",
             "warning",
+        )
+        return redirect(url_for("index"))
+    if not os.getenv("FLASK_SECRET_KEY"):
+        flash(
+            "Hãy cấu hình FLASK_SECRET_KEY cố định để duy trì đăng nhập sau khi khởi động lại.",
+            "error",
         )
         return redirect(url_for("index"))
     if not request.args.get("code") or not _oauth_configured():
@@ -371,13 +455,17 @@ def discord_callback():
             raise RuntimeError("Không thể lưu lịch sử đăng nhập.")
 
         auth_id = secrets.token_urlsafe(32)
+        auth_session = {
+            "access_token": access_token,
+            "refresh_token": token_data.get("refresh_token"),
+            "expires_at": time.time() + int(token_data.get("expires_in", 0)),
+            "discord_id": discord_id,
+        }
+        _persist_oauth_session(auth_id, auth_session)
         with _oauth_sessions_lock:
-            _oauth_sessions[auth_id] = {
-                "access_token": access_token,
-                "refresh_token": token_data.get("refresh_token"),
-                "expires_at": time.time() + int(token_data.get("expires_in", 0)),
-            }
+            _oauth_sessions[auth_id] = auth_session
         session.clear()
+        session.permanent = True
         session["auth_session_id"] = auth_id
         session["user"] = {
             "discord_id": discord_id,
@@ -397,11 +485,21 @@ def discord_callback():
 def logout():
     _validate_csrf()
     auth_id = session.get("auth_session_id")
+    session_deleted = True
     if auth_id:
         with _oauth_sessions_lock:
             _oauth_sessions.pop(auth_id, None)
+        if not OAuthSessionDAL().delete_session(auth_id):
+            logger.error("Unable to delete persisted OAuth session %s", auth_id)
+            session_deleted = False
     session.clear()
-    flash("Bạn đã đăng xuất.", "success")
+    if session_deleted:
+        flash("Bạn đã đăng xuất.", "success")
+    else:
+        flash(
+            "Đã đăng xuất khỏi trình duyệt nhưng không thể xóa phiên đã lưu.",
+            "warning",
+        )
     return redirect(url_for("index"))
 
 
@@ -420,6 +518,11 @@ def dashboard():
     for guild in guilds:
         try:
             guild["bot_invited"] = _bot_is_in_guild(guild["id"])
+            if guild["bot_invited"] is False:
+                try:
+                    guild["invite_url"] = _bot_invite_url(guild["id"])
+                except RuntimeError:
+                    logger.exception("Unable to create bot invite URL")
         except requests.RequestException:
             logger.exception("Unable to check bot membership for guild %s", guild["id"])
             guild["bot_invited"] = None

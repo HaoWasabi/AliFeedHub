@@ -46,6 +46,7 @@ Mở `.env`, điền cấu hình tương ứng:
 ```dotenv
 DISCORD_TOKEN=your-discord-bot-token
 DISCORD_CLIENT_ID=your-discord-application-id
+DISCORD_BOT_CLIENT_ID=your-discord-application-id
 DISCORD_CLIENT_SECRET=your-discord-oauth-client-secret
 DISCORD_REDIRECT_URI=http://localhost:8080/auth/discord/callback
 FLASK_SECRET_KEY=replace-with-a-long-random-secret
@@ -61,7 +62,9 @@ Tạo `FLASK_SECRET_KEY` ngẫu nhiên bằng:
 python -c "import secrets; print(secrets.token_hex(32))"
 ```
 
-`DISCORD_TOKEN` là bắt buộc để chạy bot. OAuth client ID, secret và redirect URI cần thiết để đăng nhập dashboard; Gemini key chỉ cần cho lệnh `analyzerss`. Có thể để trống Gemini key nếu không dùng tính năng này. Giữ file `.env` riêng tư và không commit token hoặc API key.
+Tạo `FLASK_SECRET_KEY` một lần rồi giữ nguyên giá trị này qua các lần khởi động. Khóa này dùng để giữ cookie đăng nhập hợp lệ và mã hóa token OAuth được lưu trong SQLite; nếu thay đổi hoặc để trống, người dùng sẽ phải đăng nhập lại. Phiên đăng nhập được giữ tối đa 30 ngày và kết thúc sớm hơn nếu người dùng đăng xuất hoặc Discord thu hồi/expire refresh token.
+
+`DISCORD_TOKEN` là bắt buộc để chạy bot. OAuth client ID, secret và redirect URI cần thiết để đăng nhập dashboard; `DISCORD_BOT_CLIENT_ID` dùng cho liên kết mời bot và có thể đặt cùng application ID với `DISCORD_CLIENT_ID`. Nếu để trống, ứng dụng dùng `DISCORD_CLIENT_ID`. Gemini key chỉ cần cho lệnh `analyzerss`. Có thể để trống Gemini key nếu không dùng tính năng này. Giữ file `.env` riêng tư và không commit token hoặc API key.
 
 ## Chạy local
 
