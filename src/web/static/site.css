@@ -68,6 +68,7 @@ h1, h2, h3, .brand { font-family: "Segoe UI", Arial, sans-serif; }
 .button:hover { transform: translateY(-2px); box-shadow: 0 12px 30px rgba(139, 119, 239, .28); }
 .button-small { min-height: 37px; padding: 0 14px; font-size: 12px; }
 .button-secondary { border-color: var(--line); background: var(--panel); box-shadow: none; color: var(--text); }
+.entry-detail-back { flex: 0 0 auto; white-space: nowrap; }
 .button-full { width: 100%; }
 .text-link { color: #c5b9ff; font-weight: 600; }
 
@@ -234,6 +235,7 @@ td small { display: block; margin-top: 3px; color: #8290a7; font-size: 10px; }
 .detail-entry-image { display: block; max-width: 100%; max-height: 560px; margin: 0 auto 22px; border-radius: 12px; object-fit: contain; }
 .detail-content { color: #d5dbea; font-size: 14px; line-height: 1.85; white-space: pre-wrap; overflow-wrap: anywhere; }
 .button-danger { padding: 7px 10px; border: 1px solid rgba(248, 113, 113, .2); border-radius: 8px; background: rgba(248, 113, 113, .08); color: #f69a9a; font-size: 10px; cursor: pointer; }
+.button.button-danger { min-height: 46px; padding: 0 19px; border-radius: 11px; font: inherit; font-weight: 700; }
 .button-danger:hover { background: rgba(248, 113, 113, .15); }
 
 .billing-shell { max-width: 950px; }

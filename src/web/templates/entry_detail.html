@@ -11,9 +11,9 @@
   <div class="page-heading">
     <div><span class="eyebrow">CHI TIẾT BÀI ĐĂNG</span><h1>{{ entry.get_title_entry() or "Bài đăng mới" }}</h1><p># {{ channel.get_channel_name() }} · {{ guild.name }}</p></div>
     {% if feed %}
-      <a class="button button-secondary" href="{{ url_for('feed_detail', guild_id=guild.id, channel_id=entry.get_channel_id(), link_atom_feed=entry.get_link_atom_feed()) }}">← Quay lại</a>
+      <a class="button button-secondary entry-detail-back" href="{{ url_for('feed_detail', guild_id=guild.id, channel_id=entry.get_channel_id(), link_atom_feed=entry.get_link_atom_feed()) }}">Quay lại</a>
     {% else %}
-      <a class="button button-secondary" href="{{ url_for('guild_feeds', guild_id=guild.id) }}">← Quay lại server</a>
+      <a class="button button-secondary entry-detail-back" href="{{ url_for('guild_feeds', guild_id=guild.id) }}">Quay lại</a>
     {% endif %}
   </div>
 

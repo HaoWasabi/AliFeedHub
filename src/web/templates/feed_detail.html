@@ -6,12 +6,12 @@
   <div class="page-heading">
     <div><span class="eyebrow">CHI TIẾT FEED</span><h1>{{ feed.get_title_feed() }}</h1><p>Thông tin nguồn và các bài đã được gửi vào server.</p></div>
     <div class="detail-heading-actions">
-      <a class="button button-secondary" href="{{ url_for('guild_feeds', guild_id=guild.id) }}">← Quay lại server</a>
+      <a class="button button-secondary" href="{{ url_for('guild_feeds', guild_id=guild.id) }}">Quay lại</a>
       <form method="post" action="{{ url_for('delete_feed', guild_id=guild.id) }}" onsubmit="return confirm('Tắt feed này? Dữ liệu cũ vẫn được lưu.');">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="channel_id" value="{{ channel.get_channel_id() }}">
         <input type="hidden" name="link_atom_feed" value="{{ feed.get_link_atom_feed() }}">
-        <button class="button-danger" type="submit">Tắt feed</button>
+        <button class="button button-danger" type="submit">Tắt feed</button>
       </form>
     </div>
   </div>
