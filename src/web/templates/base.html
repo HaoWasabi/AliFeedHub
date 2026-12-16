@@ -35,7 +35,10 @@
       {% if messages %}
         <div class="flash-stack" role="status">
           {% for category, message in messages %}
-            <div class="flash flash-{{ category }}">{{ message }}</div>
+            <div class="flash flash-{{ category }}">
+              <span>{{ message }}</span>
+              <button class="flash-dismiss" type="button" data-dismiss-flash aria-label="Đóng thông báo">×</button>
+            </div>
           {% endfor %}
         </div>
       {% endif %}
@@ -47,5 +50,11 @@
     <span>Ali Feed Hub</span>
     <span>RSS/Atom automation for Discord communities</span>
   </footer>
+  <script>
+    document.addEventListener("click", function (event) {
+      const button = event.target.closest("[data-dismiss-flash]");
+      if (button) button.closest(".flash").remove();
+    });
+  </script>
 </body>
 </html>

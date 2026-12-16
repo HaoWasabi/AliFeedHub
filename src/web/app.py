@@ -183,6 +183,21 @@ def _bot_channels(guild_id: str):
     ]
 
 
+def _bot_is_in_guild(guild_id: str):
+    bot_token = os.getenv("DISCORD_TOKEN")
+    if not bot_token:
+        return None
+    response = requests.get(
+        f"{DISCORD_API}/guilds/{guild_id}",
+        headers={"Authorization": f"Bot {bot_token}"},
+        timeout=REQUEST_TIMEOUT,
+    )
+    if response.status_code in (403, 404):
+        return False
+    response.raise_for_status()
+    return True
+
+
 def _validate_feed_url(value: str) -> str:
     value = value.strip()
     parsed = urlparse(value)
@@ -352,6 +367,8 @@ def discord_callback():
             raise RuntimeError("Không thể lưu hồ sơ Discord vào database.")
         if not SubscriptionBLL().ensure_free_plan(discord_id):
             raise RuntimeError("Không thể khởi tạo gói tài khoản.")
+        if not UserBLL().record_login(discord_id):
+            raise RuntimeError("Không thể lưu lịch sử đăng nhập.")
 
         auth_id = secrets.token_urlsafe(32)
         with _oauth_sessions_lock:
@@ -399,6 +416,13 @@ def dashboard():
         logger.exception("Unable to load Discord guilds")
         flash(f"Không thể tải danh sách server Discord: {error}", "error")
         guilds = []
+
+    for guild in guilds:
+        try:
+            guild["bot_invited"] = _bot_is_in_guild(guild["id"])
+        except requests.RequestException:
+            logger.exception("Unable to check bot membership for guild %s", guild["id"])
+            guild["bot_invited"] = None
 
     allowed_guild_ids = {guild["id"] for guild in guilds}
     channels = {

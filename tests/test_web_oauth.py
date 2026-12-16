@@ -1,5 +1,7 @@
 import os
+import sqlite3
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -9,7 +11,9 @@ from unittest.mock import Mock, patch
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
-from web.app import _refresh_access_token, app
+from dal.user_dal import UserDAL
+from dto.user_dto import UserDTO
+from web.app import _bot_is_in_guild, _refresh_access_token, app
 
 
 class DiscordOAuthTests(unittest.TestCase):
@@ -64,6 +68,46 @@ class DiscordOAuthTests(unittest.TestCase):
             mock_post.call_args.args[0],
             "https://discord.com/api/v10/oauth2/token",
         )
+
+    def test_bot_membership_distinguishes_missing_access(self):
+        response = Mock()
+        response.status_code = 404
+
+        with (
+            patch.dict(os.environ, {"DISCORD_TOKEN": "bot-token"}),
+            patch("web.app.requests.get", return_value=response),
+        ):
+            self.assertFalse(_bot_is_in_guild("guild-1"))
+
+        response.status_code = 200
+        with (
+            patch.dict(os.environ, {"DISCORD_TOKEN": "bot-token"}),
+            patch("web.app.requests.get", return_value=response),
+        ):
+            self.assertTrue(_bot_is_in_guild("guild-1"))
+
+    def test_successful_logins_are_persisted(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            db_path = str(Path(temp_dir) / "login-history.sqlite3")
+            with patch("dal.base_dal.db_path", db_path):
+                dal = UserDAL()
+                user = UserDTO("discord-user", "user")
+                self.assertTrue(dal.save_user(user))
+                self.assertTrue(dal.record_login("discord-user"))
+                self.assertTrue(dal.record_login("discord-user"))
+
+            connection = sqlite3.connect(db_path)
+            try:
+                rows = connection.execute(
+                    "SELECT discord_id, login_time FROM tbl_login_history "
+                    "ORDER BY id"
+                ).fetchall()
+            finally:
+                connection.close()
+
+        self.assertEqual(len(rows), 2)
+        self.assertEqual([row[0] for row in rows], ["discord-user", "discord-user"])
+        self.assertTrue(all(row[1] for row in rows))
 
 
 if __name__ == "__main__":

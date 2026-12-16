@@ -14,10 +14,12 @@
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <label for="feed_url">Địa chỉ RSS/Atom hoặc website</label>
         <input id="feed_url" name="feed_url" type="url" placeholder="https://example.com/feed.xml" maxlength="2048" required>
-        <label for="channel_id">Gửi bài mới đến</label>
-        <select id="channel_id" name="channel_id" required>
-          {% for channel in channels %}<option value="{{ channel.id }}"># {{ channel.name }}</option>{% endfor %}
-        </select>
+        <label for="channel-search">Gửi bài mới đến</label>
+        <input id="channel-search" type="text" list="channel-options" placeholder="Nhập tên channel để tìm..." autocomplete="off" required>
+        <datalist id="channel-options">
+          {% for channel in channels %}<option value="{{ channel.name }}" data-channel-id="{{ channel.id }}" label="# {{ channel.name }}"></option>{% endfor %}
+        </datalist>
+        <input id="channel_id" name="channel_id" type="hidden">
         <div class="form-footer"><span>Chỉ nhập nguồn công khai qua HTTP/HTTPS.</span><button class="button" type="submit">Thêm feed <span aria-hidden="true">→</span></button></div>
       </form>
     {% else %}
@@ -47,4 +49,29 @@
     {% endif %}
   </section>
 </section>
+<script>
+  const channelSearch = document.getElementById("channel-search");
+  const channelOptions = document.getElementById("channel-options");
+  const channelId = document.getElementById("channel_id");
+  const feedForm = channelSearch.form;
+
+  function syncChannelSelection() {
+    const option = Array.from(channelOptions.options).find(
+      (item) => item.value === channelSearch.value
+    );
+    channelId.value = option ? option.dataset.channelId : "";
+    channelSearch.setCustomValidity(
+      option ? "" : "Hãy chọn một channel trong danh sách gợi ý."
+    );
+  }
+
+  channelSearch.addEventListener("input", syncChannelSelection);
+  feedForm.addEventListener("submit", function (event) {
+    syncChannelSelection();
+    if (!channelId.value) {
+      event.preventDefault();
+      channelSearch.reportValidity();
+    }
+  });
+</script>
 {% endblock %}

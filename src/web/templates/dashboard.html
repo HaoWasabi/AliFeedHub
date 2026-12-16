@@ -21,6 +21,13 @@
             <a class="guild-row" href="{{ url_for('guild_feeds', guild_id=guild.id) }}">
               <span class="guild-avatar">{% if guild.icon %}<img src="https://cdn.discordapp.com/icons/{{ guild.id }}/{{ guild.icon }}.png?size=96" alt="">{% else %}{{ guild.name[:1]|upper }}{% endif %}</span>
               <span class="guild-info"><b>{{ guild.name }}</b><small>Quản lý nguồn RSS/Atom</small></span>
+              {% if guild.bot_invited is sameas false %}
+                <span class="guild-status guild-status-missing">Chưa mời bot</span>
+              {% elif guild.bot_invited is sameas true %}
+                <span class="guild-status guild-status-ready">Bot đã tham gia</span>
+              {% else %}
+                <span class="guild-status guild-status-unknown">Không xác định</span>
+              {% endif %}
               <span class="row-arrow">→</span>
             </a>
           {% endfor %}

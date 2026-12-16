@@ -172,6 +172,10 @@ h1, h2, h3, .brand { font-family: "Segoe UI", Arial, sans-serif; }
 .guild-info b { font-size: 12px; }
 .guild-info small { color: #8995a9; font-size: 10px; }
 .row-arrow { color: #a89af2; font-size: 18px; }
+.guild-status { padding: 4px 8px; border-radius: 6px; font-size: 9px; font-weight: 700; white-space: nowrap; }
+.guild-status-ready { background: rgba(110, 231, 183, .1); color: #75deb4; }
+.guild-status-missing { background: rgba(245, 190, 94, .12); color: #f0c77e; }
+.guild-status-unknown { background: rgba(154, 166, 189, .12); color: #aab5c8; }
 .plan-panel { align-self: stretch; }
 .plan-panel p { margin: 12px 0; color: #b6c0d0; font-size: 12px; }
 .status-label { display: inline-block; padding: 4px 8px; border-radius: 6px; background: rgba(245, 190, 94, .12); color: #f0c77e; font-size: 10px; font-weight: 700; }
@@ -228,7 +232,9 @@ td small { display: block; margin-top: 3px; color: #8290a7; font-size: 10px; }
 .error-page h1 { margin: 12px 0 8px; font-size: 28px; }
 .error-page p { margin-bottom: 24px; color: var(--muted); font-size: 13px; }
 .flash-stack { position: fixed; z-index: 5; top: 88px; right: max(24px, calc((100vw - 1184px) / 2)); width: min(390px, calc(100vw - 36px)); display: grid; gap: 8px; }
-.flash { padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: #20283a; box-shadow: 0 10px 30px rgba(0,0,0,.2); color: #e6eaf2; font-size: 12px; }
+.flash { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 12px 12px 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: #20283a; box-shadow: 0 10px 30px rgba(0,0,0,.2); color: #e6eaf2; font-size: 12px; }
+.flash-dismiss { flex: 0 0 auto; padding: 0 2px; border: 0; background: transparent; color: #aab5c8; font-size: 19px; line-height: 1; cursor: pointer; }
+.flash-dismiss:hover { color: white; }
 .flash-success { border-color: rgba(110, 231, 183, .27); }
 .flash-warning { border-color: rgba(245, 190, 94, .25); }
 .flash-error { border-color: rgba(248, 113, 113, .3); }

@@ -18,6 +18,14 @@ class UserDAL(BaseDAL):
                     created_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                 )
             """)
+            self.cursor.execute("""
+                CREATE TABLE IF NOT EXISTS tbl_login_history(
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    discord_id TEXT NOT NULL,
+                    login_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    FOREIGN KEY (discord_id) REFERENCES tbl_user(discord_id)
+                )
+            """)
             self.connection.commit()
         except sqlite3.Error as e:
             logger.error(f"Error creating table 'tbl_user': {e}")
@@ -46,6 +54,21 @@ class UserDAL(BaseDAL):
             return True
         except sqlite3.Error as e:
             logger.error(f"Error saving user {user.get_discord_id()}: {e}")
+            return False
+        finally:
+            self.close_connection()
+
+    def record_login(self, discord_id: str) -> bool:
+        self.open_connection()
+        try:
+            self.cursor.execute(
+                "INSERT INTO tbl_login_history (discord_id) VALUES (?)",
+                (discord_id,),
+            )
+            self.connection.commit()
+            return True
+        except sqlite3.Error as e:
+            logger.error(f"Error recording login for {discord_id}: {e}")
             return False
         finally:
             self.close_connection()

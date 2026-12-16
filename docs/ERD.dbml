@@ -73,6 +73,12 @@ Table user{
   created_time datetime
 }
 
+Table login_history{
+  id integer [increment, pk]
+  discord_id string [ref: > user.discord_id]
+  login_time datetime
+}
+
 Table subscription{
   discord_id string [pk, ref: > user.discord_id]
   plan_code string
