@@ -136,24 +136,70 @@ class Events(CommandsCog):
             if not entries:
                 return
 
+            parsed_feed_id = feed_dto.get_link_atom_feed()
+            if not entry_bll.normalize_entries_feed_link(
+                parsed_feed_id, feed_url, channel_id
+            ):
+                logger.error("Could not normalize stored entry feed IDs for %s", feed_url)
+                return
+            for entry in entries:
+                entry.set_link_atom_entry(feed_url)
+
             statuses = [
                 entry_bll.get_entry_delivery_status(entry, channel_id)
                 for entry in entries
             ]
             has_history = entry_bll.has_entries_by_feed(
-                feed_dto.get_link_atom_feed(), channel_id
+                feed_url, channel_id
             )
-            entries_to_deliver = _select_entries_to_deliver(
-                entries,
-                statuses,
-                has_history,
+            send_latest_on_reactivation = (
+                feed.get_send_latest_on_reactivation()
             )
+            if send_latest_on_reactivation:
+                entries_to_deliver = entries[:1]
+            else:
+                entries_to_deliver = _select_entries_to_deliver(
+                    entries,
+                    statuses,
+                    has_history,
+                )
 
             for entry_dto in reversed(entries_to_deliver):
                 entry_dto.set_channel_id(channel_id)
-                entry_bll.insert_entry(entry_dto)
-                if entry_bll.get_entry_delivery_status(entry_dto, channel_id) != "pending":
+                delivery_status = entry_bll.get_entry_delivery_status(
+                    entry_dto, channel_id
+                )
+                if send_latest_on_reactivation and delivery_status == "sent":
+                    if entry_bll.prepare_entry_for_redelivery(entry_dto, channel_id):
+                        delivery_status = "pending"
+                    else:
+                        delivery_status = entry_bll.get_entry_delivery_status(
+                            entry_dto, channel_id
+                        )
+                        if delivery_status == "sent":
+                            logger.error(
+                                "Could not reset latest entry for reactivated feed %s",
+                                feed_url,
+                            )
+                            return
+                if delivery_status is None:
+                    entry_bll.insert_entry(entry_dto)
+                    delivery_status = entry_bll.get_entry_delivery_status(
+                        entry_dto, channel_id
+                    )
+                if delivery_status != "pending":
                     continue
+
+                if send_latest_on_reactivation:
+                    if not FeedBLL().clear_reactivation_flag(
+                        feed_url, channel_id
+                    ):
+                        logger.error(
+                            "Could not clear reactivation flag for feed %s",
+                            feed_url,
+                        )
+                        return
+                    send_latest_on_reactivation = False
 
                 embed = EmbedFeed(
                     id_server=id_server,

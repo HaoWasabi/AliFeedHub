@@ -150,6 +150,29 @@ class EntryDAL(BaseDAL):
         finally:
             self.close_connection()
 
+    def normalize_entries_feed_link(
+        self, parsed_feed_id: str, subscribed_feed_url: str, channel_id: str
+    ) -> bool:
+        self.open_connection()
+        try:
+            with self.connection:
+                self.cursor.execute("""
+                    UPDATE tbl_entry
+                    SET link_atom_feed = ?
+                    WHERE link_atom_feed = ? AND channel_id = ?
+                """, (subscribed_feed_url, parsed_feed_id, channel_id))
+            return True
+        except sqlite3.Error as e:
+            logger.error(
+                "Could not normalize entry feed ID %s for channel %s: %s",
+                parsed_feed_id,
+                channel_id,
+                e,
+            )
+            return False
+        finally:
+            self.close_connection()
+
     def mark_entry_sent(self, entry_key: str, channel_id: str) -> bool:
         self.open_connection()
         try:
@@ -161,6 +184,42 @@ class EntryDAL(BaseDAL):
                 return self.cursor.rowcount > 0
         except sqlite3.Error as e:
             logger.error("Could not mark entry %s as sent: %s", entry_key, e)
+            return False
+        finally:
+            self.close_connection()
+
+    def prepare_entry_for_redelivery(
+        self, entry_dto: EntryDTO, channel_id: str
+    ) -> bool:
+        self.open_connection()
+        try:
+            self.cursor.execute("""
+                UPDATE tbl_entry
+                SET link_entry = ?, link_feed = ?, link_atom_feed = ?,
+                    title_entry = ?, description_entry = ?, image_entry = ?,
+                    pubdate_entry = ?, created_time = CURRENT_TIMESTAMP,
+                    delivery_status = 'pending'
+                WHERE entry_key = ? AND channel_id = ?
+                    AND delivery_status = 'sent'
+            """, (
+                entry_dto.get_link_entry(),
+                entry_dto.get_link_feed(),
+                entry_dto.get_link_atom_feed(),
+                entry_dto.get_title_entry(),
+                entry_dto.get_description_entry(),
+                entry_dto.get_image_entry(),
+                entry_dto.get_pubdate_entry(),
+                entry_dto.get_entry_key(),
+                channel_id,
+            ))
+            self.connection.commit()
+            return self.cursor.rowcount > 0
+        except sqlite3.Error as e:
+            logger.error(
+                "Could not prepare entry %s for redelivery: %s",
+                entry_dto.get_entry_key(),
+                e,
+            )
             return False
         finally:
             self.close_connection()
@@ -249,6 +308,51 @@ class EntryDAL(BaseDAL):
         finally:
             self.close_connection()
 
+    def get_entry_by_entry_key_and_channel_id(
+        self, entry_key: str, channel_id: str
+    ) -> Optional[EntryDTO]:
+        self.open_connection()
+        try:
+            self.cursor.execute("""
+                SELECT * FROM tbl_entry
+                WHERE entry_key = ? AND channel_id = ?
+            """, (entry_key, channel_id))
+            row = self.cursor.fetchone()
+            return EntryDTO(
+                row[0], row[1], row[2], row[3], row[4], row[5],
+                row[6], row[7], row[8], row[9], row[10],
+            ) if row else None
+        except sqlite3.Error as e:
+            logger.error("Error fetching entry %s: %s", entry_key, e)
+            return None
+        finally:
+            self.close_connection()
+
+    def get_entries_by_feed_and_channel_id(
+        self, link_atom_feed: str, channel_id: str
+    ) -> List[EntryDTO]:
+        self.open_connection()
+        try:
+            self.cursor.execute("""
+                SELECT * FROM tbl_entry
+                WHERE link_atom_feed = ? AND channel_id = ?
+                    AND delivery_status = 'sent'
+                ORDER BY created_time DESC, rowid DESC
+            """, (link_atom_feed, channel_id))
+            rows = self.cursor.fetchall()
+            return [
+                EntryDTO(
+                    row[0], row[1], row[2], row[3], row[4], row[5],
+                    row[6], row[7], row[8], row[9], row[10],
+                )
+                for row in rows
+            ]
+        except sqlite3.Error as e:
+            logger.error("Error fetching entries for feed %s: %s", link_atom_feed, e)
+            return []
+        finally:
+            self.close_connection()
+
 
     def get_all_entry(self) -> List[EntryDTO]:
         self.open_connection()
@@ -274,7 +378,7 @@ class EntryDAL(BaseDAL):
             self.close_connection()
 
     def get_recent_entries_by_channel_ids(
-        self, channel_ids: List[str], limit: int = 8
+        self, channel_ids: List[str], limit: int = 5
     ) -> List[EntryDTO]:
         if not channel_ids:
             return []

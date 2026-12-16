@@ -35,6 +35,7 @@
           <article class="managed-feed">
             <div class="feed-badge">↗</div>
             <div class="managed-feed-info"><a class="feed-title" href="{{ feed.get_link_feed() }}" target="_blank" rel="noopener noreferrer">{{ feed.get_title_feed() }}</a><small>{{ feed.get_link_feed() }}</small><span class="channel-tag"># {{ channels|selectattr('id', 'equalto', feed.get_channel_id())|map(attribute='name')|first|default(feed.get_channel_id(), true) }}</span></div>
+            <a class="button button-small button-secondary detail-action" href="{{ url_for('feed_detail', guild_id=guild.id, channel_id=feed.get_channel_id(), link_atom_feed=feed.get_link_atom_feed()) }}">Chi tiết feed</a>
             <form method="post" action="{{ url_for('delete_feed', guild_id=guild.id) }}" onsubmit="return confirm('Tắt feed này? Dữ liệu cũ vẫn được lưu.');">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
               <input type="hidden" name="channel_id" value="{{ feed.get_channel_id() }}">

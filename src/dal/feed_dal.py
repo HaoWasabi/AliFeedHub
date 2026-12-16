@@ -22,6 +22,7 @@ class FeedDAL(BaseDAL):
                 channel_id TEXT ,
                 is_active INTEGER NOT NULL DEFAULT 1,
                 created_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                send_latest_on_reactivation INTEGER NOT NULL DEFAULT 0,
                 PRIMARY KEY (link_feed, link_atom_feed, channel_id),
                 FOREIGN KEY (channel_id) REFERENCES tbl_channel(channel_id)
             )
@@ -39,6 +40,11 @@ class FeedDAL(BaseDAL):
             if "created_time" not in columns:
                 self.cursor.execute(
                     "ALTER TABLE tbl_feed ADD COLUMN created_time TIMESTAMP"
+                )
+            if "send_latest_on_reactivation" not in columns:
+                self.cursor.execute(
+                    "ALTER TABLE tbl_feed ADD COLUMN "
+                    "send_latest_on_reactivation INTEGER NOT NULL DEFAULT 0"
                 )
             self.cursor.execute(
                 "UPDATE tbl_feed SET created_time = CURRENT_TIMESTAMP WHERE created_time IS NULL"
@@ -77,7 +83,8 @@ class FeedDAL(BaseDAL):
                     self.cursor.execute('''
                         UPDATE tbl_feed
                         SET title_feed = ?, description_feed = ?, logo_feed = ?,
-                            pubdate_feed = ?, is_active = ?
+                            pubdate_feed = ?, is_active = ?,
+                            send_latest_on_reactivation = 1
                         WHERE link_feed = ? AND link_atom_feed = ? AND channel_id = ?
                         ''', (feed_dto.get_title_feed(), feed_dto.get_description_feed(),
                               feed_dto.get_logo_feed(), feed_dto.get_pubdate_feed(),
@@ -126,6 +133,23 @@ class FeedDAL(BaseDAL):
                 return True
         except sqlite3.Error as e:
             logger.error(f"Error deleting data from 'tbl_feed': {e}")
+            return False
+        finally:
+            self.close_connection()
+
+    def clear_reactivation_flag(self, link_atom_feed: str, channel_id: str) -> bool:
+        self.open_connection()
+        try:
+            self.cursor.execute("""
+                UPDATE tbl_feed
+                SET send_latest_on_reactivation = 0
+                WHERE link_atom_feed = ? AND channel_id = ?
+                    AND is_active = 1 AND send_latest_on_reactivation = 1
+            """, (link_atom_feed, channel_id))
+            self.connection.commit()
+            return self.cursor.rowcount > 0
+        except sqlite3.Error as e:
+            logger.error("Error clearing reactivation flag for feed %s: %s", link_atom_feed, e)
             return False
         finally:
             self.close_connection()
@@ -279,7 +303,7 @@ class FeedDAL(BaseDAL):
                 ''', (link_atom_feed, channel_id))
                 row = self.cursor.fetchone()
                 if row:
-                    return FeedDTO(row[0], row[1], row[2], row[3], row[4], row[5], row[6], int(row[7]), row[8])
+                    return FeedDTO(row[0], row[1], row[2], row[3], row[4], row[5], row[6], int(row[7]), row[8], bool(row[9]))
                 return None
         except sqlite3.Error as e:
             logger.error(f"Error fetching data from 'tbl_feed': {e}")
@@ -296,7 +320,7 @@ class FeedDAL(BaseDAL):
                 ''')
                 rows = self.cursor.fetchall()
                 if rows:
-                    return [FeedDTO(row[0], row[1], row[2], row[3], row[4], row[5], row[6], int(row[7]), row[8]) for row in rows]
+                    return [FeedDTO(row[0], row[1], row[2], row[3], row[4], row[5], row[6], int(row[7]), row[8], bool(row[9])) for row in rows]
                 else:
                     return []
         except sqlite3.Error as e:
@@ -314,7 +338,7 @@ class FeedDAL(BaseDAL):
                 ''', (channel_id,))
                 rows = self.cursor.fetchall()
                 if rows:
-                    return [FeedDTO(row[0], row[1], row[2], row[3], row[4], row[5], row[6], int(row[7]), row[8]) for row in rows]
+                    return [FeedDTO(row[0], row[1], row[2], row[3], row[4], row[5], row[6], int(row[7]), row[8], bool(row[9])) for row in rows]
                 else:
                     return []
         except sqlite3.Error as e:

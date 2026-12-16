@@ -36,6 +36,9 @@ class FeedBLL(Singleton):
     def get_all_feed_by_channel_id(self, channel_id: str) -> List[FeedDTO]:
         return self.__feedDAL.get_all_feed_by_channel_id(channel_id)
 
+    def clear_reactivation_flag(self, link_atom_feed: str, channel_id: str) -> bool:
+        return self.__feedDAL.clear_reactivation_flag(link_atom_feed, channel_id)
+
     def record_feed_failure(self, link_atom_feed: str, channel_id: str, error: str) -> Tuple[float, str, bool]:
         return self.__feedDAL.record_feed_failure(link_atom_feed, channel_id, error)
 

@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}{{ feed.get_title_feed() }} — Ali Feed Hub{% endblock %}
+{% block content %}
+<section class="page-shell">
+  <div class="breadcrumb"><a href="{{ url_for('dashboard') }}">Dashboard</a><span>/</span><a href="{{ url_for('guild_feeds', guild_id=guild.id) }}">{{ guild.name }}</a><span>/</span><span>{{ feed.get_title_feed() }}</span></div>
+  <div class="page-heading">
+    <div><span class="eyebrow">CHI TIẾT FEED</span><h1>{{ feed.get_title_feed() }}</h1><p>Thông tin nguồn và các bài đã được gửi vào server.</p></div>
+    <div class="detail-heading-actions">
+      <a class="button button-secondary" href="{{ url_for('guild_feeds', guild_id=guild.id) }}">← Quay lại server</a>
+      <form method="post" action="{{ url_for('delete_feed', guild_id=guild.id) }}" onsubmit="return confirm('Tắt feed này? Dữ liệu cũ vẫn được lưu.');">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="channel_id" value="{{ channel.get_channel_id() }}">
+        <input type="hidden" name="link_atom_feed" value="{{ feed.get_link_atom_feed() }}">
+        <button class="button-danger" type="submit">Tắt feed</button>
+      </form>
+    </div>
+  </div>
+
+  <article class="panel detail-panel">
+    <div class="detail-feed-heading">
+      {% if feed_logo_url %}<img class="detail-feed-logo" src="{{ feed_logo_url }}" alt="" loading="lazy">{% endif %}
+      <div>
+        <span class="eyebrow">NGUỒN RSS / ATOM</span>
+        <h2>{{ feed.get_title_feed() }}</h2>
+        <span class="channel-tag"># {{ channel.get_channel_name() }}</span>
+      </div>
+    </div>
+    <div class="detail-description">{{ feed.get_description_feed() or "Feed không có mô tả." }}</div>
+    <dl class="detail-meta">
+      <div><dt>Server</dt><dd>{{ guild.name }}</dd></div>
+      <div><dt>Channel nhận bài</dt><dd># {{ channel.get_channel_name() }}</dd></div>
+      <div><dt>Ngày thêm</dt><dd>{{ feed.get_created_time().strftime('%Y-%m-%d %H:%M') if feed.get_created_time() else "Không xác định" }}</dd></div>
+      {% if feed_url %}<div><dt>Website</dt><dd><a href="{{ feed_url }}" target="_blank" rel="noopener noreferrer">{{ feed.get_link_feed() }}</a></dd></div>{% endif %}
+      {% if feed_atom_url %}<div><dt>Địa chỉ feed</dt><dd><a href="{{ feed_atom_url }}" target="_blank" rel="noopener noreferrer">{{ feed.get_link_atom_feed() }}</a></dd></div>{% endif %}
+    </dl>
+  </article>
+
+  <section class="panel feed-panel">
+    <div class="panel-heading"><div><span class="eyebrow">ĐÃ GỬI</span><h2>Bài đăng của feed</h2></div><span class="count-pill">{{ entries|length }} bài</span></div>
+    {% if entries %}
+      <div class="managed-feed-list">
+        {% for row in entries %}
+          <article class="managed-feed">
+            <div class="feed-badge">↗</div>
+            <div class="managed-feed-info">
+              <a class="feed-title" href="{{ row.detail_url }}">{{ row.entry.get_title_entry() or "Bài đăng mới" }}</a>
+              <small>{{ row.entry.get_pubdate_entry() or row.entry.get_created_time() or "Thời gian không xác định" }}</small>
+              <span class="activity-description">{{ row.entry.get_description_entry()|truncate(260, true) }}</span>
+            </div>
+            {% if row.entry_url %}<a class="button button-small detail-action" href="{{ row.entry_url }}" target="_blank" rel="noopener noreferrer">Bài gốc ↗</a>{% endif %}
+            <a class="button button-small button-secondary detail-action" href="{{ row.detail_url }}">Chi tiết bài</a>
+          </article>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="empty-inline">Chưa có bài nào của feed được gửi thành công.</div>
+    {% endif %}
+  </section>
+</section>
+{% endblock %}

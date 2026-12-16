@@ -8,6 +8,7 @@ Table feed{
   channel_id string [ref: > channel.channel_id]
   is_active integer [default: 1]
   created_time datetime
+  send_latest_on_reactivation boolean [default: false]
 }
 
 Table entry{

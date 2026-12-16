@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}{{ entry.get_title_entry() or "Bài đăng" }} — Ali Feed Hub{% endblock %}
+{% block content %}
+<section class="page-shell">
+  <div class="breadcrumb">
+    <a href="{{ url_for('dashboard') }}">Dashboard</a><span>/</span>
+    <a href="{{ url_for('guild_feeds', guild_id=guild.id) }}">{{ guild.name }}</a><span>/</span>
+    {% if feed %}<a href="{{ url_for('feed_detail', guild_id=guild.id, channel_id=entry.get_channel_id(), link_atom_feed=entry.get_link_atom_feed()) }}">{{ feed.get_title_feed() }}</a><span>/</span>{% endif %}
+    <span>Chi tiết bài đăng</span>
+  </div>
+  <div class="page-heading">
+    <div><span class="eyebrow">CHI TIẾT BÀI ĐĂNG</span><h1>{{ entry.get_title_entry() or "Bài đăng mới" }}</h1><p># {{ channel.get_channel_name() }} · {{ guild.name }}</p></div>
+    {% if feed %}
+      <a class="button button-secondary" href="{{ url_for('feed_detail', guild_id=guild.id, channel_id=entry.get_channel_id(), link_atom_feed=entry.get_link_atom_feed()) }}">← Quay lại</a>
+    {% else %}
+      <a class="button button-secondary" href="{{ url_for('guild_feeds', guild_id=guild.id) }}">← Quay lại server</a>
+    {% endif %}
+  </div>
+
+  <article class="panel detail-panel">
+    <div class="detail-entry-meta">
+      <span>{{ entry.get_pubdate_entry() or entry.get_created_time() or "Thời gian không xác định" }}</span>
+      {% if feed %}<span>Feed: {{ feed.get_title_feed() }}</span>{% endif %}
+      {% if entry_url %}<a class="text-link" href="{{ entry_url }}" target="_blank" rel="noopener noreferrer">Mở bài gốc ↗</a>{% endif %}
+    </div>
+    {% if entry_image_url %}<img class="detail-entry-image" src="{{ entry_image_url }}" alt="" loading="lazy">{% endif %}
+    <div class="detail-content">{{ entry.get_description_entry() or "Bài đăng này không có nội dung mô tả." }}</div>
+  </article>
+</section>
+{% endblock %}

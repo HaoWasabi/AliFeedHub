@@ -224,6 +224,17 @@ def _authorized_guild(guild_id: str):
     return guild
 
 
+def _active_guild_channel(guild_id: str, channel_id: str):
+    channel = ChannelBLL().get_channel_by_channel_id(channel_id)
+    if (
+        not channel
+        or channel.get_state() != 1
+        or channel.get_server_id() != guild_id
+    ):
+        abort(404)
+    return channel
+
+
 def _bot_channels(guild_id: str):
     bot_token = os.getenv("DISCORD_TOKEN")
     if not bot_token:
@@ -545,16 +556,29 @@ def dashboard():
                 "channel_name": channel.get_channel_name(),
                 "guild_name": guild["name"],
                 "guild_id": guild["id"],
+                "detail_url": url_for(
+                    "feed_detail",
+                    guild_id=guild["id"],
+                    channel_id=feed.get_channel_id(),
+                    link_atom_feed=feed.get_link_atom_feed(),
+                ),
             })
     subscription = SubscriptionBLL().get_subscription(session["user"]["discord_id"])
     recent_entries = EntryBLL().get_recent_entries_by_channel_ids(
-        list(channels.keys())
+        list(channels.keys()),
+        limit=5,
     )
     recent_entry_rows = [
         {
             "entry": entry,
             "entry_url": _safe_display_link(entry.get_link_entry()),
             "channel_name": channels[entry.get_channel_id()].get_channel_name(),
+            "detail_url": url_for(
+                "entry_detail",
+                guild_id=channels[entry.get_channel_id()].get_server_id(),
+                channel_id=entry.get_channel_id(),
+                entry_key=entry.get_entry_key(),
+            ),
         }
         for entry in recent_entries
     ]
@@ -618,6 +642,92 @@ def guild_feeds(guild_id: str):
         guild=guild,
         channels=discord_channels,
         feeds=feeds,
+    )
+
+
+@app.route("/guilds/<guild_id>/feeds/detail")
+def feed_detail(guild_id: str):
+    login_redirect = _login_required()
+    if login_redirect:
+        return login_redirect
+    try:
+        guild = _authorized_guild(guild_id)
+    except (requests.RequestException, RuntimeError) as error:
+        logger.exception("Unable to authorize guild %s", guild_id)
+        flash(f"Không thể xác minh quyền truy cập server: {error}", "error")
+        return redirect(url_for("dashboard"))
+
+    channel_id = request.args.get("channel_id", "")
+    link_atom_feed = request.args.get("link_atom_feed", "")
+    if not channel_id or not link_atom_feed:
+        abort(404)
+    channel = _active_guild_channel(guild_id, channel_id)
+    feed = FeedBLL().get_feed_by_link_atom_feed_and_channel_id(
+        link_atom_feed, channel_id
+    )
+    if not feed:
+        abort(404)
+
+    entry_rows = [
+        {
+            "entry": entry,
+            "entry_url": _safe_display_link(entry.get_link_entry()),
+            "detail_url": url_for(
+                "entry_detail",
+                guild_id=guild_id,
+                channel_id=channel_id,
+                entry_key=entry.get_entry_key(),
+            ),
+        }
+        for entry in EntryBLL().get_entries_by_feed_and_channel_id(
+            link_atom_feed, channel_id
+        )
+    ]
+    return render_template(
+        "feed_detail.html",
+        guild=guild,
+        channel=channel,
+        feed=feed,
+        feed_url=_safe_display_link(feed.get_link_feed()),
+        feed_atom_url=_safe_display_link(feed.get_link_atom_feed()),
+        feed_logo_url=_safe_display_link(feed.get_logo_feed()),
+        entries=entry_rows,
+    )
+
+
+@app.route("/guilds/<guild_id>/entries/detail")
+def entry_detail(guild_id: str):
+    login_redirect = _login_required()
+    if login_redirect:
+        return login_redirect
+    try:
+        guild = _authorized_guild(guild_id)
+    except (requests.RequestException, RuntimeError) as error:
+        logger.exception("Unable to authorize guild %s", guild_id)
+        flash(f"Không thể xác minh quyền truy cập server: {error}", "error")
+        return redirect(url_for("dashboard"))
+
+    channel_id = request.args.get("channel_id", "")
+    entry_key = request.args.get("entry_key", "")
+    if not channel_id or not entry_key:
+        abort(404)
+    channel = _active_guild_channel(guild_id, channel_id)
+    entry = EntryBLL().get_entry_by_entry_key_and_channel_id(
+        entry_key, channel_id
+    )
+    if not entry:
+        abort(404)
+    feed = FeedBLL().get_feed_by_link_atom_feed_and_channel_id(
+        entry.get_link_atom_feed(), channel_id
+    )
+    return render_template(
+        "entry_detail.html",
+        guild=guild,
+        channel=channel,
+        entry=entry,
+        entry_url=_safe_display_link(entry.get_link_entry()),
+        entry_image_url=_safe_display_link(entry.get_image_entry()),
+        feed=feed,
     )
 
 

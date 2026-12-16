@@ -16,6 +16,7 @@ from cogs.events import (
     _read_feed_with_retry,
 )
 from dal.feed_dal import FeedDAL
+from dto.feed_dto import FeedDTO
 from utils.handle_rss import (
     FeedFetchError,
     TransientFeedFetchError,
@@ -174,6 +175,42 @@ class FeedErrorHandlingTests(unittest.IsolatedAsyncioTestCase):
                     "https://example.com/feed.xml", "channel-1", "503"
                 )
                 self.assertFalse(cleared_state[2])
+
+    def test_readding_soft_deleted_feed_marks_latest_for_redelivery(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            db_path = os.path.join(temp_dir, "feed-reactivation.sqlite3")
+            with patch("dal.base_dal.db_path", db_path):
+                dal = FeedDAL()
+                feed = FeedDTO(
+                    "https://example.com/",
+                    "https://example.com/feed.xml",
+                    "Example",
+                    "",
+                    "",
+                    "",
+                    "channel-1",
+                )
+                self.assertTrue(dal.insert_feed(feed))
+                self.assertFalse(
+                    dal.get_all_feed()[0].get_send_latest_on_reactivation()
+                )
+                self.assertTrue(
+                    dal.delete_feed_by_link_atom_feed_and_channel_id(
+                        feed.get_link_atom_feed(), "channel-1"
+                    )
+                )
+                self.assertTrue(dal.insert_feed(feed))
+
+                reactivated = dal.get_all_feed()[0]
+                self.assertTrue(reactivated.get_send_latest_on_reactivation())
+                self.assertTrue(
+                    dal.clear_reactivation_flag(
+                        feed.get_link_atom_feed(), "channel-1"
+                    )
+                )
+                self.assertFalse(
+                    dal.get_all_feed()[0].get_send_latest_on_reactivation()
+                )
 
 
 if __name__ == "__main__":
