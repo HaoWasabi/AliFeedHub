@@ -34,6 +34,7 @@ from bll.feed_bll import FeedBLL
 from bll.plan_bll import PlanBLL
 from bll.promotion_bll import PromotionBLL
 from bll.server_bll import ServerBLL
+from bll.stats_bll import StatsBLL
 from bll.subscription_bll import SubscriptionBLL
 from bll.user_bll import UserBLL
 from dal.oauth_session_dal import OAuthSessionDAL
@@ -947,7 +948,7 @@ def admin_home():
     redirect_response = _admin_required()
     if redirect_response:
         return redirect_response
-    return render_template("admin/home.html")
+    return render_template("admin/home.html", stats=StatsBLL().get_dashboard())
 
 
 @app.route("/admin/account", methods=["GET", "POST"])

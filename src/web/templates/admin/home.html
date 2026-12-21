@@ -9,5 +9,46 @@
     <a class="metric-card" href="{{ url_for('admin_admins') }}"><span>ADMIN</span><strong>Quản lý Admin</strong><small>Danh sách và tạo tài khoản admin</small></a>
     <a class="metric-card" href="{{ url_for('admin_promotions') }}"><span>KHUYẾN MÃI</span><strong>Quản lý Khuyến mãi</strong><small>Tạo, chỉnh sửa, ẩn/hiện khuyến mãi</small></a>
   </div>
+
+  {% set t = stats.totals %}
+  <div class="page-heading stats-heading"><div><span class="eyebrow">THỐNG KÊ</span><h2>Tổng quan hệ thống</h2><p>Số liệu {{ stats.days }} ngày gần nhất tính theo giờ UTC lưu trong database.</p></div></div>
+  <div class="stat-grid">
+    <article class="metric-card"><span>TỔNG USER</span><strong>{{ t.users }}</strong><small>{{ t.users - t.users_locked }} hoạt động · {{ t.users_locked }} bị khóa</small></article>
+    <article class="metric-card"><span>USER MỚI ({{ stats.days }} NGÀY)</span><strong>{{ stats.new_users_total }}</strong><small>Đăng nhập lần đầu</small></article>
+    <article class="metric-card"><span>LƯỢT ĐĂNG NHẬP ({{ stats.days }} NGÀY)</span><strong>{{ stats.logins_total }}</strong><small>Qua Discord OAuth</small></article>
+    <a class="metric-card" href="{{ url_for('admin_users') }}"><span>YÊU CẦU NÂNG CẤP CHỜ DUYỆT</span><strong>{{ t.pending_requests }}</strong><small>Duyệt tại trang chi tiết user</small></a>
+    <article class="metric-card"><span>SERVER / FEED HOẠT ĐỘNG</span><strong>{{ t.servers }} / {{ t.feeds }}</strong><small>{{ t.entries }} bài đã lưu</small></article>
+    <article class="metric-card"><span>GÓI / KHUYẾN MÃI ĐANG HIỆN</span><strong>{{ t.plans_visible }} / {{ t.promotions_visible }}</strong><small>Trên tổng {{ t.plans }} gói · {{ t.promotions }} khuyến mãi</small></article>
+  </div>
+
+  <div class="chart-grid">
+    <section class="panel">
+      <div class="panel-heading"><div><span class="eyebrow">ĐĂNG NHẬP</span><h2>Lượt đăng nhập theo ngày</h2></div><span class="count-pill">{{ stats.logins_total }} lượt</span></div>
+      {% with series=stats.logins, bar_color="#a78bfa", chart_label="Biểu đồ lượt đăng nhập theo ngày" %}{% include "admin/_bar_chart.html" %}{% endwith %}
+    </section>
+    <section class="panel">
+      <div class="panel-heading"><div><span class="eyebrow">GÓI</span><h2>Phân bổ user theo gói</h2></div><span class="count-pill">{{ stats.plans.total }} user</span></div>
+      {% if stats.plans.total %}
+        <div class="donut-wrap">
+          <div class="donut" role="img" aria-label="Biểu đồ phân bổ user theo gói" style="background: conic-gradient({{ stats.plans.gradient }});"><span>{{ stats.plans.total }}</span></div>
+          <ul class="chart-legend">
+            {% for s in stats.plans.slices %}<li><i style="background: {{ s.color }}"></i>{{ s.label }}<b>{{ s.value }} ({{ s.percent }}%)</b></li>{% endfor %}
+          </ul>
+        </div>
+      {% else %}<div class="empty-state"><h3>Chưa có dữ liệu gói</h3></div>{% endif %}
+    </section>
+    <section class="panel">
+      <div class="panel-heading"><div><span class="eyebrow">FEED</span><h2>Bài đăng mới theo ngày</h2></div><span class="count-pill">{{ stats.entries_total }} bài</span></div>
+      {% with series=stats.entries, bar_color="#70a7ff", chart_label="Biểu đồ bài đăng mới theo ngày" %}{% include "admin/_bar_chart.html" %}{% endwith %}
+    </section>
+    <section class="panel">
+      <div class="panel-heading"><div><span class="eyebrow">KHUYẾN MÃI</span><h2>Khuyến mãi đang hiện theo hiệu lực</h2></div></div>
+      <div class="hbar-list" role="img" aria-label="Biểu đồ khuyến mãi theo hiệu lực">
+        {% for row in stats.promotions %}
+          <div class="hbar-row"><span>{{ row.label }}</span><div class="hbar-track"><i style="width: {{ row.percent }}%; background: {{ row.color }}"></i></div><b>{{ row.value }}</b></div>
+        {% endfor %}
+      </div>
+    </section>
+  </div>
 </section>
 {% endblock %}

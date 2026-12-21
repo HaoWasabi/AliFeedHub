@@ -1,0 +1,9 @@
+<div class="bar-chart" role="img" aria-label="{{ chart_label }}">
+  {% for point in series %}
+    <div class="bar-col" title="{{ point.label }}: {{ point.value }}">
+      <span class="bar-value">{{ point.value if point.value else '' }}</span>
+      <span class="bar" style="height: {{ point.percent }}%; background: {{ bar_color }};"></span>
+      <span class="bar-label">{{ point.label if loop.index0 % 2 == 0 or loop.last else '' }}</span>
+    </div>
+  {% endfor %}
+</div>
