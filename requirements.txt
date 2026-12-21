@@ -2,6 +2,12 @@
 beautifulsoup4==4.12.3
 feedparser==6.0.11
 nextcord==2.6.0
+# Python 3.13 removed the stdlib `audioop` module that nextcord 2.6.0 imports;
+# audioop-lts restores it (the same package nextcord 3.x depends on).
+audioop-lts>=0.2.1,<0.3.0; python_version >= "3.13"
+# nextcord 2.6.0 also imports pkg_resources at load time, which setuptools
+# removed in v82. Fresh venvs on Python 3.12+ ship without setuptools at all.
+setuptools>=61,<82
 python-dotenv==1.0.1
 
 # Google Gemini

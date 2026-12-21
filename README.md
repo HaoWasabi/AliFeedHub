@@ -41,7 +41,9 @@ Mọi URL do người dùng nhập (feed, website dò RSS, kể cả feed đã l
 
 ## Yêu cầu
 
-- Python 3.11 trở lên (khuyến nghị).
+- Python 3.11, 3.12 hoặc 3.13. Docker image dùng Python 3.11. CI chạy test trên cả ba phiên bản.
+  Python 3.13 đã bỏ module `audioop` mà nextcord 2.6.0 cần; `requirements.txt` tự cài
+  `audioop-lts` thay thế khi chạy trên 3.13. Python 3.14 trở lên chưa được kiểm thử.
 - Một ứng dụng Discord có bot và cấu hình OAuth2.
 - Gemini API key nếu muốn dùng lệnh phân tích RSS.
 - Docker Compose nếu chạy bằng Docker.
@@ -112,7 +114,7 @@ python src\web\extract_messages.py   # báo bản dịch EN/中文 còn thiếu 
 Bộ test không cần Discord token hay mạng: Discord API và DNS được giả lập, mỗi module test dùng
 một file SQLite tạm riêng nên không bao giờ ghi vào `db.sqlite3`. Có thể chạy riêng một file,
 ví dụ `python tests\test_safe_http.py`. GitHub Actions (`.github/workflows/tests.yml`) chạy toàn
-bộ suite trên Python 3.11 và 3.12, sau đó build Docker image và kiểm tra `/healthz`.
+bộ suite trên Python 3.11, 3.12 và 3.13, sau đó build Docker image và kiểm tra `/healthz`.
 
 Kiểm thử giao diện bằng trình duyệt thật (cần Playwright và Chrome, không nằm trong CI):
 
