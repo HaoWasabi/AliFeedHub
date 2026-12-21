@@ -24,6 +24,17 @@ from web.app import app
 TODAY = date(2026, 5, 15)
 
 
+try:
+    from tests._support import isolate_database
+except ImportError:  # run directly: python tests/<file>.py
+    from _support import isolate_database
+
+
+def setUpModule():
+    global DB
+    DB = isolate_database()
+
+
 class AdminStatsTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

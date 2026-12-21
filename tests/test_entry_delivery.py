@@ -14,6 +14,16 @@ from dal.entry_dal import EntryDAL
 from dto.entry_dto import EntryDTO
 
 
+try:
+    from tests._support import isolate_database
+except ImportError:  # run directly: python tests/<file>.py
+    from _support import isolate_database
+
+
+def setUpModule():
+    isolate_database()
+
+
 def make_entry(link: str, entry_key: str) -> EntryDTO:
     return EntryDTO(
         link_entry=link,

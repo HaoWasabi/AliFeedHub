@@ -319,6 +319,8 @@
  "{count} tài khoản admin.": "{count} admin accounts.",
  "{count} tài khoản.": "{count} accounts.",
  "{count} user": "{count} users",
+ "Không thể dùng địa chỉ nội bộ làm nguồn feed.": "Internal addresses cannot be used as feed sources.",
+ "Không thể kết nối tới nguồn tin. Hãy thử lại sau.": "Could not reach the source. Please try again later.",
  "Điều hướng chính": "Main navigation",
  "Mở menu": "Open menu",
  "Đóng menu": "Close menu",

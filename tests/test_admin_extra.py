@@ -17,6 +17,16 @@ from dto.user_dto import UserDTO
 from web.app import app
 
 
+try:
+    from tests._support import isolate_database
+except ImportError:  # run directly: python tests/<file>.py
+    from _support import isolate_database
+
+
+def setUpModule():
+    isolate_database()
+
+
 class AdminExtraTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

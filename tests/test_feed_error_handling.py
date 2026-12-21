@@ -25,6 +25,16 @@ from utils.handle_rss import (
 )
 
 
+try:
+    from tests._support import isolate_database
+except ImportError:  # run directly: python tests/<file>.py
+    from _support import isolate_database
+
+
+def setUpModule():
+    isolate_database()
+
+
 class FeedErrorHandlingTests(unittest.IsolatedAsyncioTestCase):
     async def test_feed_fetch_retries_transient_errors(self):
         successful_result = (Mock(), Mock())
@@ -84,7 +94,7 @@ class FeedErrorHandlingTests(unittest.IsolatedAsyncioTestCase):
         http_error.response = Mock(status_code=503)
         response.raise_for_status.side_effect = http_error
 
-        with patch("utils.handle_rss.requests.get", return_value=response):
+        with patch("utils.handle_rss.safe_get", return_value=response):
             with self.assertRaises(TransientFeedFetchError):
                 _parse_feed("https://example.com/feed.xml")
 
@@ -94,7 +104,7 @@ class FeedErrorHandlingTests(unittest.IsolatedAsyncioTestCase):
         http_error.response = Mock(status_code=404)
         response.raise_for_status.side_effect = http_error
 
-        with patch("utils.handle_rss.requests.get", return_value=response):
+        with patch("utils.handle_rss.safe_get", return_value=response):
             with self.assertRaises(FeedFetchError) as error:
                 _parse_feed("https://example.com/feed.xml")
 
@@ -107,7 +117,7 @@ class FeedErrorHandlingTests(unittest.IsolatedAsyncioTestCase):
             b"<link>https://example.com</link></channel></rss>"
         )
 
-        with patch("utils.handle_rss.requests.get", return_value=response):
+        with patch("utils.handle_rss.safe_get", return_value=response):
             feed = _parse_feed("https://example.com/feed.xml")
 
         self.assertEqual(feed.feed.title, "Example")
@@ -121,7 +131,7 @@ class FeedErrorHandlingTests(unittest.IsolatedAsyncioTestCase):
             b"</channel></rss>"
         )
 
-        with patch("utils.handle_rss.requests.get", return_value=response):
+        with patch("utils.handle_rss.safe_get", return_value=response):
             _, entries = read_rss_entries(
                 "https://example.com/feed.xml",
                 limit=None,

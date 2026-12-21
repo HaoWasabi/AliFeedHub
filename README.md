@@ -13,6 +13,28 @@ sau khi Discord chấp nhận tin nhắn; entry đang chờ sẽ được thử 
 tra kế tiếp. Các entry mới được gửi từ cũ đến mới; lần đầu thêm feed vẫn chỉ gửi
 bài mới nhất để tránh phát lại toàn bộ lịch sử.
 
+### Giới hạn tải
+
+- Mỗi lần kiểm tra chỉ đọc tối đa `FEED_MAX_ENTRIES` (mặc định 50) entry mới nhất của một feed.
+- Mỗi feed gửi tối đa `FEED_MAX_SEND_PER_CYCLE` (mặc định 10) tin trong một chu kỳ 60 giây.
+  Nếu feed gián đoạn lâu và dồn nhiều bài, phần còn lại được gửi ở các chu kỳ sau, vẫn theo
+  thứ tự cũ đến mới, và log ghi cảnh báo kích thước backlog.
+- Mỗi lần tải một URL bị giới hạn 5 MB, 30 giây tổng thời gian và tối đa 5 lần chuyển hướng.
+
+### Bảo vệ request ra ngoài (SSRF)
+
+Mọi URL do người dùng nhập (feed, website dò RSS, kể cả feed đã lưu khi bot kiểm tra định kỳ)
+đều đi qua `src/utils/safe_http.py`:
+
+- Chỉ cho phép `http`/`https`, không cho URL chứa thông tin đăng nhập hay tên máy nội bộ
+  (`localhost`, `*.local`, `*.internal`...).
+- Tên miền được phân giải DNS; nếu bất kỳ địa chỉ nào là private, loopback, link-local
+  (ví dụ `169.254.169.254`), CGNAT, multicast hoặc dạng IPv6 nhúng IPv4 nội bộ thì request bị chặn.
+- Chuyển hướng không được theo tự động: từng bước chuyển hướng được kiểm tra lại như trên.
+- Sau khi mở kết nối TCP, địa chỉ thực tế của máy chủ được kiểm tra thêm một lần nữa,
+  để chặn tấn công DNS rebinding. Lớp này cũng áp dụng cho `cloudscraper`
+  (chỉ dùng khi trang trả về thử thách Cloudflare).
+
 ## Giao diện
 
 ![Trang giới thiệu Ali Feed Hub](docs/screenshots/landing-page.png)
@@ -76,16 +98,51 @@ python src\main.py
 
 Bot và dashboard Flask sẽ chạy cùng lúc. Mở dashboard tại <http://localhost:8080>. SQLite mặc định được tạo tại `db.sqlite3` trong thư mục dự án. Dừng tiến trình bằng `Ctrl+C`.
 
+Muốn chỉ chạy bot (không bật dashboard), đặt `RUN_WEB=false`.
+
+## Kiểm thử
+
+Từ thư mục gốc, trong môi trường đã cài `requirements.txt`:
+
+```powershell
+python -m unittest discover -s tests -t .
+python src\web\extract_messages.py   # báo bản dịch EN/中文 còn thiếu (thoát mã 1 nếu thiếu)
+```
+
+Bộ test không cần Discord token hay mạng: Discord API và DNS được giả lập, mỗi module test dùng
+một file SQLite tạm riêng nên không bao giờ ghi vào `db.sqlite3`. Có thể chạy riêng một file,
+ví dụ `python tests\test_safe_http.py`. GitHub Actions (`.github/workflows/tests.yml`) chạy toàn
+bộ suite trên Python 3.11 và 3.12, sau đó build Docker image và kiểm tra `/healthz`.
+
+Kiểm thử giao diện bằng trình duyệt thật (cần Playwright và Chrome, không nằm trong CI):
+
+```powershell
+python tests\ui_audit.py --lang=vi,en,zh
+```
+
 ## Chạy bằng Docker
 
 Đã cài Docker Desktop hoặc Docker Engine với Docker Compose, tạo và cấu hình `.env` như ở trên, sau đó chạy từ thư mục gốc:
 
 ```powershell
 docker compose up --build -d
+docker compose ps
 docker compose logs -f
 ```
 
-Dashboard có tại <http://localhost:8080>. Compose lưu SQLite trong volume `alibot_data`, nên dữ liệu vẫn còn sau khi container được tạo lại. Dừng container nhưng giữ dữ liệu:
+Compose chạy hai service từ cùng một image, dùng chung volume SQLite `alibot_data`:
+
+| Service | Lệnh | Health check |
+| --- | --- | --- |
+| `web` | gunicorn (`src/wsgi.py`), 1 worker × 8 thread | `GET /healthz` (kiểm tra cả kết nối SQLite) |
+| `bot` | `python src/main.py` với `RUN_WEB=false` | file heartbeat được cập nhật sau mỗi chu kỳ kiểm tra feed |
+
+Cả hai container chạy bằng user không đặc quyền (`uid 10001`), root filesystem chỉ đọc
+(chỉ ghi được `/data` và `/tmp`) và bật `no-new-privileges`. SQLite chạy ở chế độ WAL và chờ
+khóa tối đa 30 giây, nên hai tiến trình dùng chung một file không bị lỗi "database is locked".
+Web chạy đúng 1 worker vì bộ đếm chống dò mật khẩu admin nằm trong bộ nhớ tiến trình.
+
+Dashboard có tại <http://localhost:8080>; port chỉ mở trên `127.0.0.1` của máy chủ. Compose lưu SQLite trong volume `alibot_data`, nên dữ liệu vẫn còn sau khi container được tạo lại. Dừng container nhưng giữ dữ liệu:
 
 ```powershell
 docker compose down
@@ -97,7 +154,16 @@ Muốn xóa cả dữ liệu SQLite trong volume:
 docker compose down -v
 ```
 
-Compose hiện chạy Flask development server, phù hợp cho local hoặc thử nghiệm. Trước khi public production, thay bằng WSGI server phù hợp và đặt HTTPS qua reverse proxy; đồng thời đặt `COOKIE_SECURE=true` và cập nhật redirect URI trong `.env` cùng Discord Developer Portal cho khớp địa chỉ HTTPS thực tế.
+### Public ra Internet
+
+1. Đặt một reverse proxy có HTTPS (nginx, Caddy, Traefik...) trước `127.0.0.1:8080`.
+2. Trong `.env`: đặt `DISCORD_REDIRECT_URI=https://<tên-miền>/auth/discord/callback` và
+   `TRUST_PROXY=true` để Flask nhận đúng scheme, host và IP người dùng từ header `X-Forwarded-*`.
+   Khi redirect URI là `https://`, cookie tự bật cờ `Secure` và có header HSTS; có thể ép bằng
+   `COOKIE_SECURE=true/false`.
+3. Cập nhật cùng redirect URI đó trong Discord Developer Portal.
+
+`python src/main.py` vẫn dùng Flask development server; chỉ dùng cách này để chạy local.
 
 ## Lệnh Discord
 

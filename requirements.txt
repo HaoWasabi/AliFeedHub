@@ -16,3 +16,5 @@ requests-toolbelt>=0.10.1,<1.0.0
 # Web framework
 Flask>=2.3.0,<4.0.0
 cryptography>=42.0.0
+# Production WSGI server (Linux/Docker). On Windows use `python src/main.py` for local runs.
+gunicorn>=22.0.0; platform_system != "Windows"

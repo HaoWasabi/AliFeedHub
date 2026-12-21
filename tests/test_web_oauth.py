@@ -26,6 +26,16 @@ from web.app import (
 )
 
 
+try:
+    from tests._support import isolate_database
+except ImportError:  # run directly: python tests/<file>.py
+    from _support import isolate_database
+
+
+def setUpModule():
+    isolate_database()
+
+
 class DiscordOAuthTests(unittest.TestCase):
     def setUp(self):
         app.config.update(TESTING=True, SECRET_KEY="test-secret")

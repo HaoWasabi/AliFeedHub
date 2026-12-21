@@ -1,5 +1,7 @@
 import hashlib
+import logging
 import re
+from urllib.parse import urljoin
 import feedparser
 import cloudscraper
 import requests
@@ -7,14 +9,20 @@ from bs4 import BeautifulSoup
 from typing import List, Optional, Tuple
 from dto.feed_dto import FeedDTO
 from dto.entry_dto import EntryDTO
+from utils.safe_http import ResponseTooLargeError, UnsafeURLError, guard_session, safe_get
 from utils.text_processor import TextProcessor
 import google.generativeai as genai
 import os
 
+logger = logging.getLogger(__name__)
 base_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 prompt = os.path.join(base_dir, "prompt.txt")
 if not os.path.exists(prompt):
     raise FileNotFoundError(f"Prompt file not found at {prompt}")
+
+# Upper bound on entries parsed per poll, so a huge or long-unavailable feed
+# cannot make one cycle read and send thousands of items.
+FEED_MAX_ENTRIES = max(1, int(os.getenv("FEED_MAX_ENTRIES", "50")))
 
 
 class FeedFetchError(Exception):
@@ -25,9 +33,25 @@ class TransientFeedFetchError(FeedFetchError):
     """Raised when a temporary network or server error prevents a feed fetch."""
 
 
-def _parse_feed(rss_link: str):
+class UnsafeFeedURLError(FeedFetchError):
+    """Raised when a URL (or a redirect) targets a private/internal address."""
+
+
+def _fetch(url: str, session: Optional[requests.Session] = None) -> requests.Response:
+    """Fetch a user-supplied URL through the SSRF guard, mapping errors to feed errors."""
     try:
-        response = requests.get(rss_link, timeout=(5, 15))
+        return safe_get(url, session=session)
+    except UnsafeURLError as exc:
+        raise UnsafeFeedURLError(f"Blocked unsafe URL: {exc}") from exc
+    except ResponseTooLargeError as exc:
+        raise FeedFetchError(str(exc)) from exc
+    except requests.RequestException as exc:
+        raise TransientFeedFetchError(f"Unable to fetch feed: {exc}") from exc
+
+
+def _parse_feed(rss_link: str):
+    response = _fetch(rss_link)
+    try:
         response.raise_for_status()
     except requests.HTTPError as exc:
         status_code = exc.response.status_code if exc.response is not None else None
@@ -46,19 +70,33 @@ def _parse_feed(rss_link: str):
     return feed
 
 
+def _looks_like_cloudflare_challenge(response: requests.Response) -> bool:
+    return (
+        response.status_code in (403, 429, 503)
+        and "cloudflare" in response.headers.get("Server", "").lower()
+    )
+
+
 class GetRSS:
     def __init__(self, url: str):
         self.__rss_link = self.__fetch_rss_link(url)
 
     def __fetch_rss_link(self, url: str) -> Optional[str]:
-        scraper = cloudscraper.create_scraper()
-        response = scraper.get(url)
+        response = _fetch(url)
+        if _looks_like_cloudflare_challenge(response):
+            # cloudscraper keeps its own TLS adapter; guard_session swaps in the
+            # peer-checking connection pools so it is held to the same rules.
+            response = _fetch(url, session=guard_session(cloudscraper.create_scraper()))
         soup = BeautifulSoup(response.text, 'html.parser')
         rss_link = (
             soup.find('link', attrs={'type': 'application/rss+xml'})
             or soup.find('link', attrs={'type': 'application/atom+xml'})
         )
-        return rss_link['href'] if rss_link else None  # type: ignore
+        href = rss_link.get('href') if rss_link else None  # type: ignore[union-attr]
+        if not href:
+            return None
+        # Relative hrefs ("/feed.xml") are resolved against the final page URL.
+        return urljoin(response.url or url, str(href).strip())
 
     def get_rss_link(self) -> Optional[str]:
         return self.__rss_link
@@ -70,8 +108,21 @@ def handle_url(url: str) -> str:
     url = url.replace(":///", "://").replace("///", "//")
     return url
 
-def get_rss_link(url: str) -> Optional[str]:
+def discover_rss_link(url: str) -> Optional[str]:
+    """Find the RSS/Atom link advertised by a web page.
+
+    Raises FeedFetchError (UnsafeFeedURLError for blocked addresses).
+    """
     return GetRSS(handle_url(url)).get_rss_link()
+
+
+def get_rss_link(url: str) -> Optional[str]:
+    """Like discover_rss_link, but returns None instead of raising (bot commands)."""
+    try:
+        return discover_rss_link(url)
+    except FeedFetchError as exc:
+        logger.warning("Could not discover RSS link for %s: %s", url, exc)
+        return None
 
 def _first(*vals):
     for v in vals:
@@ -157,7 +208,8 @@ def read_rss_entries(
     rss_link: str, limit: Optional[int] = 5
 ) -> Tuple[FeedDTO, List[EntryDTO]]:
     """
-    Trả về các entry mới nhất theo thứ tự feed.entries; limit=None lấy toàn bộ.
+    Trả về các entry mới nhất theo thứ tự feed.entries.
+    limit=None lấy tối đa FEED_MAX_ENTRIES entry (không bao giờ đọc vô hạn).
     """
     if not rss_link:
         raise ValueError("Thiếu rss_link")
@@ -165,7 +217,10 @@ def read_rss_entries(
     feed = _parse_feed(rss_link)
 
     feed_dto = _feed_dto_from_parsed(feed, rss_link)
-    parsed_entries = feed.entries if limit is None else feed.entries[:limit]
+    cap = FEED_MAX_ENTRIES if limit is None else min(limit, FEED_MAX_ENTRIES)
+    if len(feed.entries) > cap:
+        logger.info("Feed %s has %s entries; reading the newest %s", rss_link, len(feed.entries), cap)
+    parsed_entries = feed.entries[:cap]
     entries = [_entry_dto_from_parsed(entry, feed_dto) for entry in parsed_entries]
 
     return feed_dto, entries

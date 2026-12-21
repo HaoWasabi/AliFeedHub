@@ -319,6 +319,8 @@
  "{count} tài khoản admin.": "{count} 个管理员账号。",
  "{count} tài khoản.": "{count} 个账号。",
  "{count} user": "{count} 位用户",
+ "Không thể dùng địa chỉ nội bộ làm nguồn feed.": "不能使用内网地址作为订阅源。",
+ "Không thể kết nối tới nguồn tin. Hãy thử lại sau.": "无法连接到该来源，请稍后再试。",
  "Điều hướng chính": "主导航",
  "Mở menu": "打开菜单",
  "Đóng menu": "关闭菜单",

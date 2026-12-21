@@ -1,5 +1,6 @@
 import logging
 import asyncio
+import os
 import time
 from typing import List, Optional, Tuple
 import nextcord
@@ -19,6 +20,34 @@ from utils.handle_rss import FeedFetchError, TransientFeedFetchError, read_rss_e
 logger = logging.getLogger("Events")
 FEED_FETCH_ATTEMPTS = 3
 FEED_FAILURE_ALERT_AFTER_SECONDS = 24 * 60 * 60
+# Messages sent per feed per 60-second cycle. A larger backlog (e.g. after an
+# outage) is delivered oldest-first over the following cycles.
+FEED_MAX_SEND_PER_CYCLE = max(1, int(os.getenv("FEED_MAX_SEND_PER_CYCLE", "10")))
+HEARTBEAT_FILE = os.getenv("HEARTBEAT_FILE", "")
+
+
+def _write_heartbeat() -> None:
+    """Touch a file after each poll cycle so a container health check can see progress."""
+    if not HEARTBEAT_FILE:
+        return
+    try:
+        with open(HEARTBEAT_FILE, "w", encoding="utf-8") as handle:
+            handle.write(str(int(time.time())))
+    except OSError:
+        logger.exception("Could not write heartbeat file %s", HEARTBEAT_FILE)
+
+
+def _limit_backlog(entries_to_deliver: List[EntryDTO], feed_url: str) -> List[EntryDTO]:
+    """Keep the oldest FEED_MAX_SEND_PER_CYCLE entries (list is newest-first)."""
+    if len(entries_to_deliver) <= FEED_MAX_SEND_PER_CYCLE:
+        return entries_to_deliver
+    logger.warning(
+        "Feed %s has a backlog of %s entries; delivering the oldest %s this cycle",
+        feed_url,
+        len(entries_to_deliver),
+        FEED_MAX_SEND_PER_CYCLE,
+    )
+    return entries_to_deliver[-FEED_MAX_SEND_PER_CYCLE:]
 
 
 async def _read_feed_with_retry(
@@ -158,10 +187,9 @@ class Events(CommandsCog):
             if send_latest_on_reactivation:
                 entries_to_deliver = entries[:1]
             else:
-                entries_to_deliver = _select_entries_to_deliver(
-                    entries,
-                    statuses,
-                    has_history,
+                entries_to_deliver = _limit_backlog(
+                    _select_entries_to_deliver(entries, statuses, has_history),
+                    feed_url,
                 )
 
             for entry_dto in reversed(entries_to_deliver):
@@ -273,6 +301,7 @@ class Events(CommandsCog):
         logger.debug("⏳ Running background task push_noti")
         await self.load_guilds()
         await self.load_list_feed()
+        _write_heartbeat()
 
     @push_noti.before_loop
     async def before_push_noti(self):

@@ -6,7 +6,6 @@ import nextcord
 from nextcord.ext import commands
 from dotenv import load_dotenv
 from threading import Thread
-from web.app import app
 from bll.subscription_bll import SubscriptionBLL
 from bll.user_bll import UserBLL
 
@@ -48,6 +47,12 @@ async def on_ready():
 
 
 def run_flask():
+    """Development web server, used only for local runs (RUN_WEB=true).
+
+    Production runs the dashboard with gunicorn (src/wsgi.py) in its own process.
+    """
+    from web.app import app
+
     logging.getLogger('werkzeug').setLevel(logging.ERROR)
     app.run(
         host=os.getenv('WEB_HOST', '0.0.0.0'),
@@ -94,8 +99,12 @@ async def main():
 
 
 if __name__ == "__main__":
-    flask_thread = Thread(target=run_flask, daemon=True)
-    flask_thread.start()
+    # RUN_WEB=false runs the bot only (the dashboard is served by gunicorn).
+    if os.getenv("RUN_WEB", "true").strip().lower() not in {"0", "false", "no", "off"}:
+        flask_thread = Thread(target=run_flask, daemon=True)
+        flask_thread.start()
+    else:
+        logger.info("RUN_WEB is disabled; starting the Discord bot only.")
 
     # Run bot
     asyncio.run(main())

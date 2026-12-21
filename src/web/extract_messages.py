@@ -42,8 +42,11 @@ if __name__ == "__main__":
     if "--all" in sys.argv:
         print(json.dumps(sorted(collect_keys()), ensure_ascii=False, indent=1))
     else:
+        total_missing = 0
         for lang in ("en", "zh"):
             missing = missing_keys(lang)
+            total_missing += len(missing)
             print(f"{lang}: {len(missing)} missing")
             for key in missing:
                 print("  ", key)
+        sys.exit(1 if total_missing else 0)

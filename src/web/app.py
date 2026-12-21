@@ -54,16 +54,62 @@ DISCORD_OAUTH = "https://discord.com/oauth2"
 DISCORD_TOKEN_ENDPOINT = f"{DISCORD_API}/oauth2/token"
 REQUEST_TIMEOUT = 12
 
+def _env_flag(name: str, default: bool = False) -> bool:
+    value = os.getenv(name, "").strip().lower()
+    if not value:
+        return default
+    return value in {"1", "true", "yes", "on"}
+
+
 app = Flask(__name__, template_folder="templates", static_folder="static")
 app.config.update(
     SECRET_KEY=os.getenv("FLASK_SECRET_KEY") or secrets.token_hex(32),
     PERMANENT_SESSION_LIFETIME=timedelta(days=30),
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax",
-    SESSION_COOKIE_SECURE=os.getenv("COOKIE_SECURE", "").lower() in {"1", "true", "yes"},
+    # Default to Secure cookies whenever the public OAuth callback is HTTPS.
+    SESSION_COOKIE_SECURE=_env_flag(
+        "COOKIE_SECURE",
+        default=os.getenv("DISCORD_REDIRECT_URI", "").lower().startswith("https://"),
+    ),
 )
 if not os.getenv("FLASK_SECRET_KEY"):
     logger.warning("FLASK_SECRET_KEY is unset; persistent Discord login is disabled.")
+if _env_flag("TRUST_PROXY"):
+    # Behind one reverse proxy (nginx/Caddy/Traefik) that terminates HTTPS:
+    # trust its X-Forwarded-* headers for scheme, host and client IP.
+    from werkzeug.middleware.proxy_fix import ProxyFix
+
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
+
+
+@app.after_request
+def _security_headers(response):
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    if app.config["SESSION_COOKIE_SECURE"]:
+        response.headers.setdefault("Strict-Transport-Security", "max-age=31536000")
+    return response
+
+
+@app.route("/healthz")
+def healthz():
+    """Liveness/readiness probe: the app is up and SQLite is reachable."""
+    import sqlite3
+
+    import dal.base_dal as base_dal
+
+    try:
+        connection = sqlite3.connect(base_dal.db_path, timeout=5)
+        try:
+            connection.execute("SELECT 1").fetchone()
+        finally:
+            connection.close()
+    except sqlite3.Error:
+        logger.exception("Health check failed: database unavailable")
+        return {"status": "error", "database": "unavailable"}, 503
+    return {"status": "ok"}, 200
 
 _oauth_sessions = {}
 _oauth_sessions_lock = threading.Lock()
@@ -371,19 +417,48 @@ def _safe_display_link(value: str) -> str:
         return ""
 
 
-def _resolve_feed(value: str):
-    from utils.handle_rss import get_rss_link, read_rss_link
+def _read_feed_or_none(url: str):
+    """Read a feed; return None if the URL is reachable but is not a feed.
 
-    feed_data = read_rss_link(rss_link=value)
+    Blocked (SSRF) and network errors are turned into user-facing ValueErrors.
+    """
+    from utils.handle_rss import (
+        FeedFetchError,
+        TransientFeedFetchError,
+        UnsafeFeedURLError,
+        read_rss_link,
+    )
+
+    try:
+        feed_data = read_rss_link(rss_link=url)
+    except UnsafeFeedURLError as exc:
+        raise ValueError(_t("Không thể dùng địa chỉ nội bộ làm nguồn feed.")) from exc
+    except TransientFeedFetchError as exc:
+        raise ValueError(_t("Không thể kết nối tới nguồn tin. Hãy thử lại sau.")) from exc
+    except FeedFetchError:
+        return None
     feed_dto = feed_data[0] if feed_data else None
-    resolved_url = value
     if not feed_dto or not feed_dto.get_title_feed().strip():
-        discovered_url = get_rss_link(value)
+        return None
+    return feed_dto
+
+
+def _resolve_feed(value: str):
+    from utils.handle_rss import FeedFetchError, UnsafeFeedURLError, discover_rss_link
+
+    feed_dto = _read_feed_or_none(value)
+    resolved_url = value
+    if feed_dto is None:
+        try:
+            discovered_url = discover_rss_link(value)
+        except UnsafeFeedURLError as exc:
+            raise ValueError(_t("Không thể dùng địa chỉ nội bộ làm nguồn feed.")) from exc
+        except FeedFetchError as exc:
+            raise ValueError(_t("Không thể kết nối tới nguồn tin. Hãy thử lại sau.")) from exc
         if not discovered_url:
             raise ValueError(_t("Không tìm thấy nguồn RSS/Atom hợp lệ trên website này."))
         discovered_url = _validate_feed_url(urljoin(value, discovered_url))
-        feed_data = read_rss_link(rss_link=discovered_url)
-        feed_dto = feed_data[0] if feed_data else None
+        feed_dto = _read_feed_or_none(discovered_url)
         resolved_url = discovered_url
     if not feed_dto or not feed_dto.get_title_feed().strip():
         raise ValueError(_t("Nguồn không có tiêu đề feed hợp lệ."))
@@ -1012,11 +1087,13 @@ def admin_account():
         try:
             if action == "change_password":
                 new_password = request.form.get("new_password", "")
+                _check_password_strength(new_password)
                 if new_password != request.form.get("confirm_password", ""):
                     raise ValueError(_t("Mật khẩu xác nhận không khớp."))
-                AdminBLL().change_password(
+                if not AdminBLL().change_password(
                     session["admin"], request.form.get("current_password", ""), new_password
-                )
+                ):
+                    raise ValueError(_t("Mật khẩu hiện tại không đúng."))
                 flash(_t("Đã đổi mật khẩu."), "success")
             elif action == "create_admin":
                 AdminBLL().add_admin(

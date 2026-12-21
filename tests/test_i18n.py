@@ -29,6 +29,16 @@ VIETNAMESE = re.compile(
 PLACEHOLDER = re.compile(r"\{(\w+)\}")
 
 
+try:
+    from tests._support import isolate_database
+except ImportError:  # run directly: python tests/<file>.py
+    from _support import isolate_database
+
+
+def setUpModule():
+    isolate_database()
+
+
 def visible_text(html: str) -> str:
     """Strip script/style blocks and tags, keep text plus attribute values users see."""
     html = re.sub(r"<(script|style)\b.*?</\1>", " ", html, flags=re.S)

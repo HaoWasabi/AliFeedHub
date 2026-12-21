@@ -1,16 +1,47 @@
 services:
-  alibot:
+  web:
     build: .
+    image: alibot:latest
     env_file:
       - .env
     environment:
       DATABASE_PATH: /data/db.sqlite3
-      WEB_HOST: 0.0.0.0
       WEB_PORT: 8080
+    # Bind to localhost only; publish through an HTTPS reverse proxy
+    # (nginx/Caddy/Traefik) and set TRUST_PROXY=true in .env.
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     volumes:
       - alibot_data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+  bot:
+    image: alibot:latest
+    command: ["python", "src/main.py"]
+    env_file:
+      - .env
+    environment:
+      DATABASE_PATH: /data/db.sqlite3
+      RUN_WEB: "false"
+      HEARTBEAT_FILE: /tmp/alibot-heartbeat
+    volumes:
+      - alibot_data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "python", "src/healthcheck.py", "bot"]
+      interval: 60s
+      timeout: 5s
+      start_period: 180s
+      retries: 3
     restart: unless-stopped
 
 volumes:

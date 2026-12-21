@@ -15,6 +15,16 @@ from bll.admin_bll import AdminBLL
 from web.app import app
 
 
+try:
+    from tests._support import isolate_database
+except ImportError:  # run directly: python tests/<file>.py
+    from _support import isolate_database
+
+
+def setUpModule():
+    isolate_database()
+
+
 def _csrf(client, path):
     html = client.get(path).get_data(as_text=True)
     return re.search(r'name="csrf_token" value="([^"]+)"', html).group(1)
@@ -82,7 +92,8 @@ class AdminAccountTests(unittest.TestCase):
         self.assertIn('value="change_password"', html)
         self.assertIn('value="create_admin"', html)
         self.assertIn("boss", html)
-        self.assertIn('href="/admin/account"', self.client.get("/admin").get_data(as_text=True))
+        # Password change now lives in the admin name menu (separate page).
+        self.assertIn('href="/admin/password"', self.client.get("/admin").get_data(as_text=True))
 
     # ---------------------------------------------------------- change password
     def test_change_password_success_and_web_login(self):
