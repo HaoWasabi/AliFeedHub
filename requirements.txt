@@ -10,9 +10,6 @@ audioop-lts>=0.2.1,<0.3.0; python_version >= "3.13"
 setuptools>=61,<82
 python-dotenv==1.0.1
 
-# Google Gemini
-google-generativeai>=0.8.0
-
 # Web scraping and HTTP requests (fixed versions for compatibility)
 cloudscraper==1.2.71
 requests>=2.31.0,<3.0.0

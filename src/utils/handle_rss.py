@@ -12,14 +12,9 @@ from dto.entry_dto import EntryDTO
 from utils.safe_http import ResponseTooLargeError, UnsafeURLError, guard_session, safe_get
 from utils.text_processor import TextProcessor
 from utils.url_safety import safe_http_url
-import google.generativeai as genai
 import os
 
 logger = logging.getLogger(__name__)
-base_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-prompt = os.path.join(base_dir, "prompt.txt")
-if not os.path.exists(prompt):
-    raise FileNotFoundError(f"Prompt file not found at {prompt}")
 
 # Upper bound on entries parsed per poll, so a huge or long-unavailable feed
 # cannot make one cycle read and send thousands of items.
@@ -229,45 +224,3 @@ def read_rss_entries(
     entries = [_entry_dto_from_parsed(entry, feed_dto) for entry in parsed_entries]
 
     return feed_dto, entries
-
-
-def analyze_rss_link(rss_link: str, num_entries: int = 5, prompt_file: str = "prompt.txt") -> str:
-    """
-    Phân tích trực tiếp dữ liệu từ RSS link bằng Gemini.
-    Dùng read_rss_entries để lấy dữ liệu rồi build prompt.
-    """
-    if not rss_link:
-        return "Thiếu rss_link để phân tích."
-
-    _, entries = read_rss_entries(rss_link, limit=num_entries)
-    if not entries:
-        return "Không có dữ liệu để phân tích."
-
-    # load prompt gốc
-    if not os.path.isabs(prompt_file):
-        prompt_file = os.path.join(base_dir, prompt_file)
-    if not os.path.exists(prompt_file):
-        return f"Prompt file '{prompt_file}' not found."
-    with open(prompt_file, "r", encoding="utf-8") as f:
-        base_prompt = f.read()
-
-    # ghép dữ liệu từ các EntryDTO
-    data_text = "\n\n".join(
-        f"[{e.get_pubdate_entry()}] {e.get_title_entry()}\n{e.get_description_entry()}"
-        for e in entries
-    )
-
-    full_prompt = f"{base_prompt}\n\nDữ liệu {len(entries)} bản ghi mới nhất:\n{data_text}"
-
-    # gọi Gemini
-    genai.configure(api_key=os.getenv("GEMINI_API_KEY"))
-    model = genai.GenerativeModel("gemini-2.5-flash")
-    response = model.generate_content(full_prompt)
-
-    if hasattr(response, "text") and response.text:
-        return response.text
-    elif hasattr(response, "candidates") and response.candidates:
-        parts = response.candidates[0].content.parts
-        if parts:
-            return parts[0].text
-    return "Không nhận được phản hồi từ Gemini."

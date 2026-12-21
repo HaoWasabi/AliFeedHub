@@ -7,3 +7,6 @@ __pycache__
 db.sqlite3
 db.sqlite3-journal
 tests
+backups
+db.sqlite3-wal
+db.sqlite3-shm

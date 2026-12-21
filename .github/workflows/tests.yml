@@ -42,8 +42,13 @@ jobs:
           docker run -d --name web -p 8080:8080 \
             -e FLASK_SECRET_KEY=ci-secret alibot:ci
           for i in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:8080/healthz; then exit 0; fi
+            if curl -fsS http://127.0.0.1:8080/healthz; then break; fi
+            if [ "$i" = 30 ]; then docker logs web; exit 1; fi
             sleep 2
           done
-          docker logs web
-          exit 1
+      - name: Backup/restore drill inside the container
+        run: |
+          docker exec web python src/db_backup.py backup --dest /tmp/backups
+          FILE=$(docker exec web sh -c 'ls /tmp/backups/alibot-*.sqlite3 | tail -1')
+          docker exec web python src/db_backup.py verify "$FILE"
+          docker exec web python src/db_backup.py --db /tmp/restored.sqlite3 restore "$FILE" --dest /tmp/backups --yes

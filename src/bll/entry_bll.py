@@ -1,4 +1,3 @@
-from click import prompt
 from bll.singleton import Singleton
 from dto.entry_dto import EntryDTO
 from dal.entry_dal import EntryDAL

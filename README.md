@@ -1,6 +1,6 @@
 # Ali Feed Hub
 
-Ali Feed Hub là bot Discord nhận tin từ các nguồn RSS/Atom và tự động gửi bài viết mới vào channel đã chọn. Dự án cũng có dashboard Flask để quản lý feed bằng Discord OAuth, và có thể dùng Gemini để tóm tắt nội dung RSS.
+Ali Feed Hub là bot Discord nhận tin từ các nguồn RSS/Atom và tự động gửi bài viết mới vào channel đã chọn. Dự án cũng có dashboard Flask để quản lý feed bằng Discord OAuth.
 
 Bot kiểm tra feed định kỳ mỗi 60 giây. Dữ liệu được lưu trong SQLite.
 Khi gặp lỗi mạng hoặc máy chủ tạm thời, bot thử đọc feed tối đa 3 lần với
@@ -45,7 +45,6 @@ Mọi URL do người dùng nhập (feed, website dò RSS, kể cả feed đã l
   Python 3.13 đã bỏ module `audioop` mà nextcord 2.6.0 cần; `requirements.txt` tự cài
   `audioop-lts` thay thế khi chạy trên 3.13. Python 3.14 trở lên chưa được kiểm thử.
 - Một ứng dụng Discord có bot và cấu hình OAuth2.
-- Gemini API key nếu muốn dùng lệnh phân tích RSS.
 - Docker Compose nếu chạy bằng Docker.
 
 ## Cấu hình Discord và API
@@ -54,7 +53,7 @@ Mọi URL do người dùng nhập (feed, website dò RSS, kể cả feed đã l
 2. Bật **Message Content Intent** trong phần Bot để dùng các lệnh prefix bắt đầu bằng `_`.
 3. Mời bot vào server với scopes `bot` và `applications.commands`. Cấp quyền xem channel, gửi tin nhắn và nhúng liên kết.
 4. Trong phần OAuth2, thêm redirect URI chính xác: `http://localhost:8080/auth/discord/callback`. Dashboard cần scopes `identify` và `guilds`; người dùng phải có quyền quản trị server để quản lý feed.
-5. Tạo Gemini API key nếu cần phân tích RSS. Không cần tạo Firebase project: ứng dụng hiện lưu dữ liệu bằng SQLite; dù một số thư viện Firebase có trong dependencies, mã hiện tại không sử dụng Firebase.
+5. Không cần tạo Firebase project hay API key AI: ứng dụng lưu dữ liệu bằng SQLite.
 
 Tạo môi trường và cài dependencies:
 
@@ -74,7 +73,6 @@ DISCORD_BOT_CLIENT_ID=your-discord-application-id
 DISCORD_CLIENT_SECRET=your-discord-oauth-client-secret
 DISCORD_REDIRECT_URI=http://localhost:8080/auth/discord/callback
 FLASK_SECRET_KEY=replace-with-a-long-random-secret
-GEMINI_API_KEY=your-gemini-api-key
 WEB_HOST=127.0.0.1
 WEB_PORT=8080
 COOKIE_SECURE=false
@@ -88,7 +86,7 @@ python -c "import secrets; print(secrets.token_hex(32))"
 
 Tạo `FLASK_SECRET_KEY` một lần rồi giữ nguyên giá trị này qua các lần khởi động. Khóa này dùng để giữ cookie đăng nhập hợp lệ và mã hóa token OAuth được lưu trong SQLite; nếu thay đổi hoặc để trống, người dùng sẽ phải đăng nhập lại. Phiên đăng nhập được giữ tối đa 30 ngày và kết thúc sớm hơn nếu người dùng đăng xuất hoặc Discord thu hồi/expire refresh token.
 
-`DISCORD_TOKEN` là bắt buộc để chạy bot. OAuth client ID, secret và redirect URI cần thiết để đăng nhập dashboard; `DISCORD_BOT_CLIENT_ID` dùng cho liên kết mời bot và có thể đặt cùng application ID với `DISCORD_CLIENT_ID`. Nếu để trống, ứng dụng dùng `DISCORD_CLIENT_ID`. Gemini key chỉ cần cho lệnh `analyzerss`. Có thể để trống Gemini key nếu không dùng tính năng này. Giữ file `.env` riêng tư và không commit token hoặc API key.
+`DISCORD_TOKEN` là bắt buộc để chạy bot. OAuth client ID, secret và redirect URI cần thiết để đăng nhập dashboard; `DISCORD_BOT_CLIENT_ID` dùng cho liên kết mời bot và có thể đặt cùng application ID với `DISCORD_CLIENT_ID`. Nếu để trống, ứng dụng dùng `DISCORD_CLIENT_ID`. Giữ file `.env` riêng tư và không commit token hoặc API key.
 
 ## Chạy local
 
@@ -150,11 +148,25 @@ Dashboard có tại <http://localhost:8080>; port chỉ mở trên `127.0.0.1` c
 docker compose down
 ```
 
-Muốn xóa cả dữ liệu SQLite trong volume:
+Muốn xóa cả dữ liệu SQLite trong volume (nên backup trước):
 
 ```powershell
 docker compose down -v
 ```
+
+### Backup và restore
+
+`src/db_backup.py` tạo bản backup nhất quán ngay cả khi bot và web đang chạy, kiểm tra
+`integrity_check` trước khi giữ, xoay vòng 14 bản gần nhất và lưu trạng thái cũ trước khi restore.
+
+```powershell
+python src\db_backup.py backup                     # local, vào .\backups
+docker compose run --rm backup                     # Docker, vào ./backups trên máy chủ
+docker compose run --rm backup restore /backups/<file> --yes   # sau khi `docker compose stop web bot`
+```
+
+Lịch chạy tự động, quy trình restore từng bước, RPO/RTO và nhật ký diễn tập:
+[docs/backup-restore.md](docs/backup-restore.md).
 
 ### Public ra Internet
 
@@ -177,9 +189,8 @@ Các lệnh hỗ trợ dạng prefix (bắt đầu bằng `_`) và slash command
 | `getrss <url>` | Tìm liên kết RSS/Atom từ website. | `_getrss https://example.com` hoặc `/getrss url: https://example.com` |
 | `test [url]` | Xem thử feed của website; nếu bỏ URL, dùng nguồn mẫu tích hợp. | `_test https://example.com` hoặc `/test url: https://example.com` |
 | `setfeed <rss-url> [channel]` | Đăng ký feed vào channel; mặc định dùng channel hiện tại. | `_setfeed https://example.com/feed.xml #news` hoặc `/setfeed link_rss: https://example.com/feed.xml channel: #news` |
-| `show` | Liệt kê feed trong server; nút **Phân tích** cho phép chọn feed để tóm tắt. | `_show` hoặc `/show` |
+| `show` | Liệt kê feed trong server. | `_show` hoặc `/show` |
 | `deletefeed <channel> [rss-url]` | Xóa feed đã chọn khỏi channel; bỏ RSS URL để xóa toàn bộ feed ở channel đó. | `_deletefeed #news https://example.com/feed.xml` hoặc `/deletefeed channel: #news` |
-| `analyzerss <rss-url>` | Phân tích tối đa 5 bài mới nhất bằng Gemini. | `_analyzerss https://example.com/feed.xml` hoặc `/analyzerss url: https://example.com` |
 | `help` | Hiển thị danh sách lệnh. | `/help` |
 
 `setfeed` và `deletefeed` cũng có slash command với tham số URL website thay cho RSS URL. Để xem tên tham số và tùy chọn khả dụng ngay trong Discord, dùng slash command tương ứng.

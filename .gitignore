@@ -171,3 +171,9 @@ configs/serviceAccount.json
 
 # UI audit screenshots (tests/ui_audit.py)
 .ui_audit/
+
+# SQLite backups (src/db_backup.py)
+backups/
+*.sqlite3.partial
+db.sqlite3-wal
+db.sqlite3-shm

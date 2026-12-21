@@ -44,5 +44,32 @@ services:
       retries: 3
     restart: unless-stopped
 
+  # One-off backup/restore tool (not started by `docker compose up`):
+  #   docker compose run --rm backup                 # create a verified backup
+  #   docker compose run --rm backup list
+  #   docker compose run --rm backup restore /backups/<file> --yes
+  # See docs/backup-restore.md.
+  backup:
+    image: alibot:latest
+    profiles: ["tools"]
+    entrypoint: ["python", "src/db_backup.py"]
+    command: ["backup"]
+    environment:
+      DATABASE_PATH: /data/db.sqlite3
+      BACKUP_DIR: /backups
+      BACKUP_KEEP: "14"
+    volumes:
+      - alibot_data:/data
+      # Host folder, outside the data volume, so `docker compose down -v`
+      # cannot delete the backups together with the database.
+      - ./backups:/backups
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      disable: true
+
 volumes:
   alibot_data:

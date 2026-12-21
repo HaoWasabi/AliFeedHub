@@ -11,7 +11,6 @@ COPY requirements.txt .
 RUN pip install -r requirements.txt
 
 COPY src ./src
-COPY prompt.txt .
 
 # Run as an unprivileged user; /data holds the SQLite database volume.
 RUN groupadd --system --gid 10001 app \
