@@ -11,6 +11,7 @@ from dto.feed_dto import FeedDTO
 from dto.entry_dto import EntryDTO
 from utils.safe_http import ResponseTooLargeError, UnsafeURLError, guard_session, safe_get
 from utils.text_processor import TextProcessor
+from utils.url_safety import safe_http_url
 import google.generativeai as genai
 import os
 
@@ -138,12 +139,14 @@ def _feed_dto_from_parsed(feed, rss_link: str) -> FeedDTO:
         logo_url = img_obj.get("href") or img_obj.get("url") or ""
     logo_url = logo_url or feed.feed.get("logo", "")
 
+    # Links and images come from untrusted feed XML: keep only http(s) URLs so a
+    # value like "javascript:..." is never stored or rendered as a link.
     return FeedDTO(
-        link_feed=feed.feed.get("link", "") or rss_link,
+        link_feed=safe_http_url(feed.feed.get("link", "")) or safe_http_url(rss_link),
         link_atom_feed=feed.feed.get("id", rss_link),
         title_feed=feed.feed.get("title", "") or "",
         description_feed=feed.feed.get("subtitle", "") or feed.feed.get("description", ""),
-        logo_feed=logo_url,
+        logo_feed=safe_http_url(logo_url),
         pubDate_feed=_first(
             feed.feed.get("published"),
             feed.feed.get("updated"),
@@ -180,13 +183,15 @@ def _entry_dto_from_parsed(entry, feed_dto: FeedDTO) -> EntryDTO:
     if not identity.strip("|"):
         identity = hashlib.sha256(content.encode("utf-8")).hexdigest()
 
+    # identity keeps the raw value so existing entry keys stay stable;
+    # the stored/displayed link and image must be http(s).
     return EntryDTO(
-        link_entry=link,
+        link_entry=safe_http_url(link),
         link_feed=feed_dto.get_link_feed(),
         link_atom_feed=feed_dto.get_link_atom_feed(),
         title_entry=(entry.get("title") or "").strip(),
         description_entry=str(TextProcessor.parse_html(content)),
-        image_entry=media_content,
+        image_entry=safe_http_url(media_content),
         pubdate_entry=pubdate,
         entry_key=f"{feed_dto.get_link_atom_feed()}::{identity}",
     )

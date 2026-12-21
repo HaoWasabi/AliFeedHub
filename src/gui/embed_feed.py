@@ -2,6 +2,7 @@ from dto.feed_dto import FeedDTO
 from dto.entry_dto import EntryDTO
 from gui.embed_custom import EmbedCustom
 from utils.text_processor import TextProcessor
+from utils.url_safety import safe_http_url
 
 class EmbedFeed(EmbedCustom):
     def __init__(self, id_server: str, feed_dto: FeedDTO, entry_dto: EntryDTO, **kwargs):
@@ -9,8 +10,10 @@ class EmbedFeed(EmbedCustom):
         self.__feed = feed_dto
         self.__entry = entry_dto
         
-        self.__link = self.__feed.get_link_feed()
-        self.__logo = self.__feed.get_logo_feed()
+        # Rows stored before URL filtering existed may still hold non-http values.
+        self.__link = safe_http_url(self.__feed.get_link_feed()) or None
+        self.__logo = safe_http_url(self.__feed.get_logo_feed()) or None
+        entry_link = safe_http_url(self.__entry.get_link_entry())
         self.__footer_text = self.__feed.get_description_feed()
         self.__title = self.__feed.get_title_feed()
         self.__image = ""  # Khởi tạo mặc định cho __image nếu không có ảnh
@@ -19,8 +22,9 @@ class EmbedFeed(EmbedCustom):
         super().__init__(id_server=id_server, description="", **kwargs)
 
         # Ghép description thô
+        read_more = f"[**Xem bài viết**]({entry_link})" if entry_link else ""
         raw_description = f"""
-            [**Xem bài viết**]({self.__entry.get_link_entry()})
+            {read_more}
             {self.__entry.get_description_entry()}
         """
         raw_description = TextProcessor.clean_feed_text(raw_description)
@@ -32,8 +36,9 @@ class EmbedFeed(EmbedCustom):
             self.description = raw_description
 
         # Kiểm tra nếu có image từ entry
-        if self.__entry is not None and self.__entry.get_image_entry() != "":
-            self.__image = self.__entry.get_image_entry()
+        image = safe_http_url(self.__entry.get_image_entry()) if self.__entry is not None else ""
+        if image:
+            self.__image = image
             self.set_image(url=self.__image)  # Cài đặt ảnh cho embed nếu có
 
         # Cài đặt các thông tin của Embed như author và footer

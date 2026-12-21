@@ -38,6 +38,7 @@ from bll.stats_bll import StatsBLL
 from bll.subscription_bll import SubscriptionBLL
 from bll.user_bll import UserBLL
 from dal.oauth_session_dal import OAuthSessionDAL
+from utils.url_safety import safe_http_url
 from web.i18n import LANG_COOKIE, LANGUAGES, current_language, gettext as _t
 from dto.channel_dto import ChannelDTO
 from dto.feed_dto import FeedDTO
@@ -409,12 +410,18 @@ def _validate_feed_url(value: str) -> str:
 
 
 def _safe_display_link(value: str) -> str:
-    if not isinstance(value, str):
+    """URL usable in href/src: http(s) only, and not an internal host."""
+    value = safe_http_url(value)
+    if not value:
         return ""
     try:
         return _validate_feed_url(value)
     except ValueError:
         return ""
+
+
+# Templates: {{ some_url|safe_url }} yields "" for javascript:, data:, etc.
+app.add_template_filter(_safe_display_link, name="safe_url")
 
 
 def _read_feed_or_none(url: str):

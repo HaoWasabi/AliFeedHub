@@ -10,6 +10,7 @@ from dto.server_dto import ServerDTO
 from dto.channel_dto import ChannelDTO
 from utils.commands_cog import CommandsCog
 from utils.handle_rss import FeedFetchError, get_rss_link, read_rss_link
+from utils.url_safety import safe_http_url
 
 logger = logging.getLogger("CommandSetFeed")
 
@@ -65,7 +66,12 @@ class CommandSetFeed(CommandsCog):
             if isinstance(channel, DMChannel):
                 await source.send("This command is only available in servers.")
                 return
-            
+
+            link_rss = safe_http_url(link_rss)
+            if not link_rss:
+                await source.send("Only http:// or https:// feed URLs are allowed.")
+                return
+
             feed_data = read_rss_link(rss_link=link_rss)
             if not feed_data or not feed_data[0]:
                 await source.send("Not found any feed data.")
@@ -93,6 +99,9 @@ class CommandSetFeed(CommandsCog):
 
             feed_dto.set_channel_id(channel_dto.get_channel_id())
             feed_dto.set_link_atom_feed(link_rss)
+            # Same rule as the web dashboard: the stored website link is http(s) or
+            # falls back to the feed URL itself.
+            feed_dto.set_link_feed(safe_http_url(feed_dto.get_link_feed()) or link_rss)
             FeedBLL().insert_feed(feed_dto)
             
             if isinstance(channel, TextChannel):
