@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Đăng nhập quản trị — Ali Feed Hub{% endblock %}
+{% block content %}
+<section class="page-shell admin-login">
+  <div class="panel admin-form-panel">
+    <span class="eyebrow">ADMIN</span>
+    <h1>Đăng nhập quản trị</h1>
+    <form method="post" class="admin-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label>Tên đăng nhập<input name="username" required maxlength="64" autocomplete="username" autofocus></label>
+      <label>Mật khẩu<input name="password" type="password" required autocomplete="current-password"></label>
+      <button class="button button-full" type="submit">Đăng nhập</button>
+    </form>
+    <p class="muted"><a class="text-link" href="{{ url_for('index') }}">← Quay lại trang chủ</a></p>
+  </div>
+</section>
+{% endblock %}

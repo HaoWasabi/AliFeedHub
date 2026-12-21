@@ -70,3 +70,18 @@ class SubscriptionDAL(BaseDAL):
             return None
         finally:
             self.close_connection()
+
+    def set_status(self, discord_id: str, plan_code: str, status: str) -> bool:
+        self.open_connection()
+        try:
+            self.cursor.execute(
+                "UPDATE tbl_subscription SET plan_code = ?, status = ? WHERE discord_id = ?",
+                (plan_code, status, discord_id),
+            )
+            self.connection.commit()
+            return self.cursor.rowcount > 0
+        except sqlite3.Error as e:
+            logger.error(f"Error updating subscription for {discord_id}: {e}")
+            return False
+        finally:
+            self.close_connection()

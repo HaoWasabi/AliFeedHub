@@ -302,3 +302,24 @@ td small { display: block; margin-top: 3px; color: #8290a7; font-size: 10px; }
   .footer { padding: 18px 16px; flex-direction: column; gap: 3px; }
   .empty-inline { align-items: flex-start; flex-direction: column; }
 }
+.admin-actions { display: flex; gap: 8px; align-items: center; justify-content: flex-end; white-space: nowrap; }
+.detail-actions { margin-top: 18px; justify-content: flex-start; }
+td.admin-actions { display: table-cell; text-align: right; }
+td.admin-actions > * { display: inline-flex; vertical-align: middle; margin-left: 6px; }
+.admin-login { display: grid; place-items: center; }
+.admin-form-panel { width: min(100%, 400px); padding: 28px; }
+.admin-form { display: grid; gap: 14px; margin: 18px 0; }
+.admin-form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; }
+.admin-form-grid .span-2 { grid-column: 1 / -1; }
+.admin-form label { display: grid; gap: 5px; color: #aab5c8; font-size: 11px; }
+.admin-form input, .admin-form textarea { padding: 10px 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel-soft); color: var(--text); }
+a.metric-card:hover { border-color: rgba(167, 139, 250, .35); }
+details.user-menu { position: relative; }
+details.user-menu summary { cursor: pointer; list-style: none; }
+details.user-menu summary::-webkit-details-marker { display: none; }
+.user-menu-list { position: absolute; right: 0; top: calc(100% + 8px); z-index: 6; min-width: 170px; display: grid; padding: 6px; border: 1px solid var(--line); border-radius: 10px; background: #20283a; box-shadow: 0 10px 30px rgba(0,0,0,.25); }
+.user-menu-list a, .user-menu-list .nav-button { display: block; width: 100%; padding: 8px 10px; border-radius: 7px; text-align: left; color: #d5dbea; }
+.user-menu-list a:hover, .user-menu-list .nav-button:hover { background: rgba(167,139,250,.12); }
+.user-menu-list form { margin: 0; }
+.admin-search { display: flex; gap: 8px; margin-bottom: 16px; }
+.admin-search input { flex: 1; padding: 10px 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel-soft); color: var(--text); }

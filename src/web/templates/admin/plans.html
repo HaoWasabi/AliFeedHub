@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Quản lý Gói — Ali Feed Hub{% endblock %}
+{% block content %}
+<section class="page-shell">
+  <div class="page-heading">
+    <div><span class="eyebrow">ADMIN</span><h1>Quản lý Gói</h1><p>{{ plans|length }} gói.</p></div>
+    <div class="admin-actions">
+      <a class="button" href="{{ url_for('admin_plan_new') }}">+ Tạo gói</a>
+      <a class="button button-secondary" href="{{ url_for('admin_home') }}">← Quay lại</a>
+    </div>
+  </div>
+  {% with placeholder="Tìm theo mã hoặc tên gói" %}{% include "admin/_search.html" %}{% endwith %}
+  <div class="panel table-wrap detail-panel">
+    {% if not plans %}<div class="empty-state"><h3>Không có gói phù hợp</h3></div>{% endif %}
+    <table>
+      <thead><tr><th>Gói</th><th>Giá</th><th>Thời hạn</th><th>Trạng thái</th><th></th></tr></thead>
+      <tbody>
+      {% for plan in plans %}
+        <tr>
+          <td><span class="feed-title">{{ plan.name }}</span><small>{{ plan.plan_code }}</small></td>
+          <td>{{ '{:,.0f}'.format(plan.price) }} đ</td>
+          <td>{{ plan.duration_days ~ ' ngày' if plan.duration_days else '—' }}</td>
+          <td>{% if plan.is_active == 1 %}<span class="active-pill">Hiện</span>{% else %}<span class="status-label">Đã ẩn</span>{% endif %}</td>
+          <td class="admin-actions">
+            <a class="button button-small button-secondary" href="{{ url_for('admin_plan_detail', plan_code=plan.plan_code) }}">Xem chi tiết</a>
+            <form method="post" action="{{ url_for('admin_plan_toggle', plan_code=plan.plan_code) }}" class="inline-form">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="next" value="list">
+              <button class="button button-small" type="submit">{{ 'Ẩn' if plan.is_active == 1 else 'Hiện' }}</button>
+            </form>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

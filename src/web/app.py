@@ -3,11 +3,13 @@ import hashlib
 import ipaddress
 import json
 import logging
+import math
 import os
+import re
 import secrets
 import threading
 import time
-from datetime import timedelta
+from datetime import datetime, timedelta
 from functools import lru_cache
 from urllib.parse import urlencode, urljoin, urlparse
 
@@ -25,15 +27,20 @@ from flask import (
     url_for,
 )
 
+from bll.admin_bll import AdminBLL
 from bll.channel_bll import ChannelBLL
 from bll.entry_bll import EntryBLL
 from bll.feed_bll import FeedBLL
+from bll.plan_bll import PlanBLL
+from bll.promotion_bll import PromotionBLL
 from bll.server_bll import ServerBLL
 from bll.subscription_bll import SubscriptionBLL
 from bll.user_bll import UserBLL
 from dal.oauth_session_dal import OAuthSessionDAL
 from dto.channel_dto import ChannelDTO
 from dto.feed_dto import FeedDTO
+from dto.plan_dto import PlanDTO
+from dto.promotion_dto import PromotionDTO
 from dto.server_dto import ServerDTO
 from dto.user_dto import UserDTO
 
@@ -126,6 +133,11 @@ def _login_required():
         session.clear()
         flash("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.", "warning")
         return redirect(url_for("login"))
+    user = UserBLL().get_user(session["user"]["discord_id"])
+    if user and not user.is_active():
+        session.clear()
+        flash("Tài khoản của bạn đã bị khóa.", "error")
+        return redirect(url_for("index"))
     return None
 
 
@@ -149,6 +161,7 @@ def inject_template_data():
     return {
         "csrf_token": _csrf_token,
         "current_user": session.get("user"),
+        "current_admin": session.get("admin"),
     }
 
 
@@ -460,6 +473,10 @@ def discord_callback():
         )
         if not UserBLL().save_user(user):
             raise RuntimeError("Không thể lưu hồ sơ Discord vào database.")
+        saved_user = UserBLL().get_user(discord_id)
+        if saved_user and not saved_user.is_active():
+            flash("Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản trị viên.", "error")
+            return redirect(url_for("index"))
         if not SubscriptionBLL().ensure_free_plan(discord_id):
             raise RuntimeError("Không thể khởi tạo gói tài khoản.")
         if not UserBLL().record_login(discord_id):
@@ -764,6 +781,9 @@ def billing():
         _validate_csrf()
         if request.form.get("plan_code") != "pro":
             abort(400, description="Gói đăng ký không hợp lệ.")
+        if not _plan_available("pro"):
+            flash("Gói Pro hiện không mở đăng ký.", "warning")
+            return redirect(url_for("billing"))
         if subscription_bll.request_pro_plan(discord_id):
             flash("Đã ghi nhận yêu cầu gói Pro. Thanh toán trực tuyến chưa được bật.", "success")
         else:
@@ -772,7 +792,13 @@ def billing():
     return render_template(
         "billing.html",
         subscription=subscription_bll.get_subscription(discord_id),
+        pro_available=_plan_available("pro"),
     )
+
+
+def _plan_available(plan_code: str) -> bool:
+    plan = PlanBLL().get_plan(plan_code)
+    return bool(plan and plan.is_active == 1)
 
 
 @app.errorhandler(400)
@@ -784,3 +810,444 @@ def handle_http_error(error):
         error_code=error.code,
         error_message=error.description,
     ), error.code
+
+
+# ---------------------------------------------------------------- Admin area
+_ADMIN_MAX_FAILURES = 5
+_ADMIN_LOCK_SECONDS = 300
+_admin_failures = {}
+_admin_failures_lock = threading.Lock()
+
+
+def _admin_required():
+    if not session.get("admin"):
+        flash("Vui lòng đăng nhập quản trị.", "warning")
+        return redirect(url_for("admin_login"))
+    return None
+
+
+def _admin_throttled(ip: str) -> bool:
+    now = time.time()
+    with _admin_failures_lock:
+        attempts = [t for t in _admin_failures.get(ip, []) if now - t < _ADMIN_LOCK_SECONDS]
+        _admin_failures[ip] = attempts
+        return len(attempts) >= _ADMIN_MAX_FAILURES
+
+
+def _admin_record_failure(ip: str) -> None:
+    with _admin_failures_lock:
+        _admin_failures.setdefault(ip, []).append(time.time())
+
+
+def _matches(query: str, *fields) -> bool:
+    if not query:
+        return True
+    needle = query.casefold()
+    return any(needle in str(field).casefold() for field in fields if field is not None)
+
+
+@app.route("/admin/admins")
+def admin_admins():
+    redirect_response = _admin_required()
+    if redirect_response:
+        return redirect_response
+    query = request.args.get("q", "").strip()
+    admins = [a for a in AdminBLL().get_all_admins() if _matches(query, a.username)]
+    return render_template("admin/admins.html", admins=admins, q=query)
+
+
+@app.route("/admin/admins/new", methods=["GET", "POST"])
+def admin_admin_new():
+    redirect_response = _admin_required()
+    if redirect_response:
+        return redirect_response
+    if request.method == "POST":
+        _validate_csrf()
+        username = request.form.get("username", "").strip()
+        password = request.form.get("password", "")
+        try:
+            if not re.fullmatch(r"[A-Za-z0-9_.-]{3,32}", username):
+                raise ValueError("Tên đăng nhập gồm 3-32 ký tự chữ, số, '.', '-' hoặc '_'.")
+            _check_password_strength(password)
+            if password != request.form.get("confirm", ""):
+                raise ValueError("Mật khẩu xác nhận không khớp.")
+            if AdminBLL().exists(username):
+                raise ValueError("Tên đăng nhập đã tồn tại.")
+            if not AdminBLL().insert_admin(username, password):
+                raise ValueError("Không thể tạo admin.")
+            flash(f"Đã tạo admin {username}.", "success")
+            return redirect(url_for("admin_admins"))
+        except ValueError as error:
+            flash(str(error), "error")
+    return render_template("admin/admin_new.html")
+
+
+def _check_password_strength(password: str) -> None:
+    if len(password) < 8:
+        raise ValueError("Mật khẩu phải có ít nhất 8 ký tự.")
+
+
+@app.route("/admin/password", methods=["GET", "POST"])
+def admin_password():
+    redirect_response = _admin_required()
+    if redirect_response:
+        return redirect_response
+    if request.method == "POST":
+        _validate_csrf()
+        try:
+            new = request.form.get("new_password", "")
+            _check_password_strength(new)
+            if new != request.form.get("confirm", ""):
+                raise ValueError("Mật khẩu xác nhận không khớp.")
+            if not AdminBLL().change_password(
+                session["admin"], request.form.get("current_password", ""), new
+            ):
+                raise ValueError("Mật khẩu hiện tại không đúng.")
+            flash("Đã đổi mật khẩu.", "success")
+            return redirect(url_for("admin_home"))
+        except ValueError as error:
+            flash(str(error), "error")
+    return render_template("admin/password.html")
+
+
+@app.route("/admin/login", methods=["GET", "POST"])
+def admin_login():
+    if session.get("admin"):
+        return redirect(url_for("admin_home"))
+    if request.method == "POST":
+        _validate_csrf()
+        ip = request.remote_addr or "unknown"
+        if _admin_throttled(ip):
+            flash("Đăng nhập sai quá nhiều lần. Hãy thử lại sau vài phút.", "error")
+            return render_template("admin/login.html"), 429
+        username = AdminBLL().authenticate(
+            request.form.get("username", "").strip(), request.form.get("password", "")
+        )
+        if not username:
+            _admin_record_failure(ip)
+            flash("Tên đăng nhập hoặc mật khẩu không đúng.", "error")
+            return render_template("admin/login.html"), 401
+        session.clear()
+        session["admin"] = username
+        _csrf_token()
+        return redirect(url_for("admin_home"))
+    return render_template("admin/login.html")
+
+
+@app.route("/admin/logout", methods=["POST"])
+def admin_logout():
+    _validate_csrf()
+    session.pop("admin", None)
+    flash("Đã đăng xuất quản trị.", "success")
+    return redirect(url_for("admin_login"))
+
+
+@app.route("/admin")
+def admin_home():
+    redirect_response = _admin_required()
+    if redirect_response:
+        return redirect_response
+    return render_template("admin/home.html")
+
+
+@app.route("/admin/account", methods=["GET", "POST"])
+def admin_account():
+    redirect_response = _admin_required()
+    if redirect_response:
+        return redirect_response
+    if request.method == "POST":
+        _validate_csrf()
+        action = request.form.get("action")
+        try:
+            if action == "change_password":
+                new_password = request.form.get("new_password", "")
+                if new_password != request.form.get("confirm_password", ""):
+                    raise ValueError("Mật khẩu xác nhận không khớp.")
+                AdminBLL().change_password(
+                    session["admin"], request.form.get("current_password", ""), new_password
+                )
+                flash("Đã đổi mật khẩu.", "success")
+            elif action == "create_admin":
+                AdminBLL().add_admin(
+                    request.form.get("username", "").strip(), request.form.get("password", "")
+                )
+                flash("Đã tạo tài khoản admin mới.", "success")
+            else:
+                abort(400, description="Thao tác không hợp lệ.")
+        except ValueError as error:
+            flash(str(error), "error")
+        return redirect(url_for("admin_account"))
+    return render_template("admin/account.html")
+
+
+@app.route("/admin/users")
+def admin_users():
+    redirect_response = _admin_required()
+    if redirect_response:
+        return redirect_response
+    query = request.args.get("q", "").strip()
+    users = [
+        user for user in UserBLL().get_all_users()
+        if _matches(query, user.get_discord_id(), user.get_username(), user.get_global_name())
+    ]
+    return render_template("admin/users.html", users=users, q=query)
+
+
+@app.route("/admin/users/<discord_id>")
+def admin_user_detail(discord_id: str):
+    redirect_response = _admin_required()
+    if redirect_response:
+        return redirect_response
+    user = UserBLL().get_user(discord_id)
+    if not user:
+        abort(404)
+    return render_template(
+        "admin/user_detail.html",
+        user=user,
+        subscription=SubscriptionBLL().get_subscription(discord_id),
+        logins=UserBLL().get_login_history(discord_id),
+    )
+
+
+@app.route("/admin/users/<discord_id>/toggle", methods=["POST"])
+def admin_user_toggle(discord_id: str):
+    redirect_response = _admin_required()
+    if redirect_response:
+        return redirect_response
+    _validate_csrf()
+    user = UserBLL().get_user(discord_id)
+    if not user:
+        abort(404)
+    new_state = not user.is_active()
+    if UserBLL().set_active(discord_id, new_state):
+        if not new_state:
+            _revoke_user_sessions(discord_id)
+        flash("Đã mở khóa user." if new_state else "Đã khóa user.", "success")
+    else:
+        flash("Không thể cập nhật trạng thái user.", "error")
+    return redirect(request.form.get("next") == "list"
+                    and url_for("admin_users")
+                    or url_for("admin_user_detail", discord_id=discord_id))
+
+
+def _revoke_user_sessions(discord_id: str) -> None:
+    with _oauth_sessions_lock:
+        for auth_id in [k for k, v in _oauth_sessions.items() if v.get("discord_id") == discord_id]:
+            _oauth_sessions.pop(auth_id, None)
+
+
+@app.route("/admin/users/<discord_id>/subscription", methods=["POST"])
+def admin_user_subscription(discord_id: str):
+    redirect_response = _admin_required()
+    if redirect_response:
+        return redirect_response
+    _validate_csrf()
+    subscription = SubscriptionBLL().get_subscription(discord_id)
+    if not subscription:
+        abort(404)
+    action = request.form.get("action")
+    if action == "approve" and subscription.get_status() == "pending":
+        ok = SubscriptionBLL().set_status(discord_id, subscription.get_plan_code(), "active")
+    elif action == "reject" and subscription.get_status() == "pending":
+        ok = SubscriptionBLL().set_status(discord_id, "free", "active")
+    elif action == "downgrade":
+        ok = SubscriptionBLL().set_status(discord_id, "free", "active")
+    else:
+        abort(400, description="Thao tác không hợp lệ.")
+    flash("Đã cập nhật gói của user." if ok else "Không thể cập nhật gói.", "success" if ok else "error")
+    return redirect(url_for("admin_user_detail", discord_id=discord_id))
+
+
+@app.route("/admin/plans/new", methods=["GET", "POST"])
+def admin_plan_new():
+    redirect_response = _admin_required()
+    if redirect_response:
+        return redirect_response
+    if request.method == "POST":
+        _validate_csrf()
+        try:
+            plan = _plan_from_form(request.form, require_code=True)
+            if plan.plan_code == "new":
+                raise ValueError("Mã gói không hợp lệ.")
+            if PlanBLL().get_plan(plan.plan_code):
+                raise ValueError("Mã gói đã tồn tại.")
+            if not PlanBLL().insert_plan(plan):
+                raise ValueError("Không thể tạo gói.")
+            flash("Đã tạo gói mới.", "success")
+            return redirect(url_for("admin_plans"))
+        except ValueError as error:
+            flash(str(error), "error")
+    return render_template("admin/plan_new.html")
+
+
+@app.route("/admin/plans")
+def admin_plans():
+    redirect_response = _admin_required()
+    if redirect_response:
+        return redirect_response
+    query = request.args.get("q", "").strip()
+    plans = [
+        plan for plan in PlanBLL().get_all_plans()
+        if _matches(query, plan.plan_code, plan.name, plan.description)
+    ]
+    return render_template("admin/plans.html", plans=plans, q=query)
+
+
+def _plan_from_form(form, require_code=False, code=None) -> PlanDTO:
+    code = (code or form.get("plan_code", "")).strip().lower()
+    name = form.get("name", "").strip()
+    if require_code and not re.fullmatch(r"[a-z0-9_-]{2,32}", code):
+        raise ValueError("Mã gói chỉ gồm chữ thường, số, '-' hoặc '_' (2-32 ký tự).")
+    if not name or len(name) > 100:
+        raise ValueError("Tên gói không hợp lệ.")
+    try:
+        price = float(form.get("price", "0") or 0)
+        duration = int(form.get("duration_days", "0") or 0)
+    except ValueError:
+        raise ValueError("Giá và thời hạn phải là số.")
+    if not math.isfinite(price) or price > 1_000_000_000:
+        raise ValueError("Giá không hợp lệ.")
+    if price < 0 or duration < 0:
+        raise ValueError("Giá và thời hạn không được âm.")
+    return PlanDTO(code, name, form.get("description", "").strip()[:500], price, duration)
+
+
+@app.route("/admin/plans/<plan_code>", methods=["GET", "POST"])
+def admin_plan_detail(plan_code: str):
+    redirect_response = _admin_required()
+    if redirect_response:
+        return redirect_response
+    plan = PlanBLL().get_plan(plan_code)
+    if not plan:
+        abort(404)
+    if request.method == "POST":
+        _validate_csrf()
+        try:
+            updated = _plan_from_form(request.form, code=plan_code)
+            flash("Đã lưu gói." if PlanBLL().update_plan(updated) else "Không thể lưu gói.", "success")
+        except ValueError as error:
+            flash(str(error), "error")
+        return redirect(url_for("admin_plan_detail", plan_code=plan_code))
+    return render_template(
+        "admin/plan_detail.html",
+        plan=plan,
+        subscribers=PlanBLL().count_subscribers(plan_code),
+    )
+
+
+@app.route("/admin/plans/<plan_code>/toggle", methods=["POST"])
+def admin_plan_toggle(plan_code: str):
+    redirect_response = _admin_required()
+    if redirect_response:
+        return redirect_response
+    _validate_csrf()
+    plan = PlanBLL().get_plan(plan_code)
+    if not plan:
+        abort(404)
+    new_state = plan.is_active != 1
+    ok = PlanBLL().set_active(plan_code, new_state)
+    flash(("Đã hiện gói." if new_state else "Đã ẩn gói.") if ok else "Không thể cập nhật gói.",
+          "success" if ok else "error")
+    return redirect(request.form.get("next") == "list"
+                    and url_for("admin_plans")
+                    or url_for("admin_plan_detail", plan_code=plan_code))
+
+
+@app.route("/admin/promotions/new", methods=["GET", "POST"])
+def admin_promotion_new():
+    redirect_response = _admin_required()
+    if redirect_response:
+        return redirect_response
+    if request.method == "POST":
+        _validate_csrf()
+        try:
+            promo = _promotion_from_form(request.form, require_code=True)
+            if promo.code == "NEW":
+                raise ValueError("Mã khuyến mãi không hợp lệ.")
+            if PromotionBLL().get_promotion(promo.code):
+                raise ValueError("Mã khuyến mãi đã tồn tại.")
+            if not PromotionBLL().insert_promotion(promo):
+                raise ValueError("Không thể tạo khuyến mãi.")
+            flash("Đã tạo khuyến mãi.", "success")
+            return redirect(url_for("admin_promotions"))
+        except ValueError as error:
+            flash(str(error), "error")
+    return render_template("admin/promotion_new.html")
+
+
+@app.route("/admin/promotions")
+def admin_promotions():
+    redirect_response = _admin_required()
+    if redirect_response:
+        return redirect_response
+    query = request.args.get("q", "").strip()
+    promotions = [
+        promo for promo in PromotionBLL().get_all_promotions()
+        if _matches(query, promo.code, promo.name, promo.description)
+    ]
+    return render_template("admin/promotions.html", promotions=promotions, q=query)
+
+
+def _promotion_from_form(form, require_code=False, code=None) -> PromotionDTO:
+    code = (code or form.get("code", "")).strip().upper()
+    name = form.get("name", "").strip()
+    if require_code and not re.fullmatch(r"[A-Z0-9_-]{2,32}", code):
+        raise ValueError("Mã khuyến mãi chỉ gồm chữ, số, '-' hoặc '_' (2-32 ký tự).")
+    if not name or len(name) > 100:
+        raise ValueError("Tên khuyến mãi không hợp lệ.")
+    try:
+        percent = int(form.get("discount_percent", "0") or 0)
+    except ValueError:
+        raise ValueError("Phần trăm giảm phải là số nguyên.")
+    if not 0 <= percent <= 100:
+        raise ValueError("Phần trăm giảm phải từ 0 đến 100.")
+    dates = []
+    for field in ("start_date", "end_date"):
+        value = form.get(field, "").strip()
+        if value:
+            try:
+                datetime.strptime(value, "%Y-%m-%d")
+            except ValueError:
+                raise ValueError("Ngày phải có dạng YYYY-MM-DD.")
+        dates.append(value)
+    if dates[0] and dates[1] and dates[0] > dates[1]:
+        raise ValueError("Ngày kết thúc phải sau ngày bắt đầu.")
+    return PromotionDTO(code, name, form.get("description", "").strip()[:500], percent, *dates)
+
+
+@app.route("/admin/promotions/<code>", methods=["GET", "POST"])
+def admin_promotion_detail(code: str):
+    redirect_response = _admin_required()
+    if redirect_response:
+        return redirect_response
+    promo = PromotionBLL().get_promotion(code)
+    if not promo:
+        abort(404)
+    if request.method == "POST":
+        _validate_csrf()
+        try:
+            updated = _promotion_from_form(request.form, code=code)
+            ok = PromotionBLL().update_promotion(updated)
+            flash("Đã lưu khuyến mãi." if ok else "Không thể lưu khuyến mãi.", "success" if ok else "error")
+        except ValueError as error:
+            flash(str(error), "error")
+        return redirect(url_for("admin_promotion_detail", code=code))
+    return render_template("admin/promotion_detail.html", promo=promo)
+
+
+@app.route("/admin/promotions/<code>/toggle", methods=["POST"])
+def admin_promotion_toggle(code: str):
+    redirect_response = _admin_required()
+    if redirect_response:
+        return redirect_response
+    _validate_csrf()
+    promo = PromotionBLL().get_promotion(code)
+    if not promo:
+        abort(404)
+    new_state = promo.is_active != 1
+    ok = PromotionBLL().set_active(code, new_state)
+    flash(("Đã hiện khuyến mãi." if new_state else "Đã ẩn khuyến mãi.") if ok else "Không thể cập nhật.",
+          "success" if ok else "error")
+    return redirect(request.form.get("next") == "list"
+                    and url_for("admin_promotions")
+                    or url_for("admin_promotion_detail", code=code))

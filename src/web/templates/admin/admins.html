@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Quản lý Admin — Ali Feed Hub{% endblock %}
+{% block content %}
+<section class="page-shell">
+  <div class="page-heading">
+    <div><span class="eyebrow">ADMIN</span><h1>Quản lý Admin</h1><p>{{ admins|length }} tài khoản admin.</p></div>
+    <div class="admin-actions">
+      <a class="button" href="{{ url_for('admin_admin_new') }}">+ Tạo admin</a>
+      <a class="button button-secondary" href="{{ url_for('admin_home') }}">← Quay lại</a>
+    </div>
+  </div>
+  {% with placeholder="Tìm theo tên đăng nhập" %}{% include "admin/_search.html" %}{% endwith %}
+  <div class="panel table-wrap">
+    {% if admins %}
+    <table>
+      <thead><tr><th>Tên đăng nhập</th><th>Ngày tạo</th></tr></thead>
+      <tbody>
+      {% for admin in admins %}
+        <tr><td><span class="feed-title">{{ admin.username }}</span>{% if admin.username == current_admin %} <span class="active-pill">Bạn</span>{% endif %}</td><td>{{ admin.created_time or '—' }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div class="empty-state"><h3>Không có admin phù hợp</h3></div>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

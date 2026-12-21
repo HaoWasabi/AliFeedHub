@@ -19,3 +19,6 @@ class SubscriptionBLL(Singleton):
 
     def get_subscription(self, discord_id: str) -> Optional[SubscriptionDTO]:
         return self.__subscription_dal.get_subscription(discord_id)
+
+    def set_status(self, discord_id: str, plan_code: str, status: str) -> bool:
+        return self.__subscription_dal.set_status(discord_id, plan_code, status)

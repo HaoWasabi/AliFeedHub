@@ -1,0 +1,1 @@
+{% set period = promo.period_status() %}{% if period == 'expired' %}<span class="guild-status guild-status-unknown">Hết hạn</span>{% elif period == 'upcoming' %}<span class="guild-status guild-status-missing">Sắp diễn ra</span>{% else %}<span class="guild-status guild-status-ready">Đang diễn ra</span>{% endif %}

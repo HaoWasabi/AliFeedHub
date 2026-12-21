@@ -11,7 +11,22 @@
   <header class="topbar">
     <a class="brand" href="{{ url_for('index') }}"><span class="brand-mark">A</span><span>Ali<span class="brand-light">Feed Hub</span></span></a>
     <nav class="nav-links">
-      {% if current_user %}
+      {% if current_admin %}
+        <a href="{{ url_for('admin_users') }}">Quản lý User</a>
+        <a href="{{ url_for('admin_plans') }}">Quản lý Gói</a>
+        <a href="{{ url_for('admin_promotions') }}">Quản lý Khuyến mãi</a>
+        <a href="{{ url_for('admin_admins') }}">Quản lý Admin</a>
+        <details class="user-menu">
+          <summary class="nav-user">{{ current_admin }} <span aria-hidden="true">▾</span></summary>
+          <div class="user-menu-list">
+            <a href="{{ url_for('admin_password') }}">Đổi mật khẩu</a>
+            <form action="{{ url_for('admin_logout') }}" method="post">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button class="nav-button" type="submit">Đăng xuất</button>
+            </form>
+          </div>
+        </details>
+      {% elif current_user %}
         <a href="{{ url_for('dashboard') }}">Dashboard</a>
         <a href="{{ url_for('billing') }}">Gói dịch vụ</a>
         <span class="nav-user">
@@ -49,8 +64,14 @@
   <footer class="footer">
     <span>Ali Feed Hub</span>
     <span>RSS/Atom automation for Discord communities</span>
+    {% if not current_admin %}<a href="{{ url_for('admin_login') }}">Quản trị</a>{% endif %}
   </footer>
   <script>
+    document.addEventListener("click", function (event) {
+      document.querySelectorAll("details.user-menu[open]").forEach(function (menu) {
+        if (!menu.contains(event.target)) { menu.removeAttribute("open"); }
+      });
+    });
     document.querySelectorAll(".flash").forEach(function (flash) {
       const timeout = window.setTimeout(function () {
         flash.remove();

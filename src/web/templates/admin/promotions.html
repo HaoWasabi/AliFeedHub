@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Quản lý Khuyến mãi — Ali Feed Hub{% endblock %}
+{% block content %}
+<section class="page-shell">
+  <div class="page-heading">
+    <div><span class="eyebrow">ADMIN</span><h1>Quản lý Khuyến mãi</h1><p>{{ promotions|length }} khuyến mãi.</p></div>
+    <div class="admin-actions">
+      <a class="button" href="{{ url_for('admin_promotion_new') }}">+ Tạo khuyến mãi</a>
+      <a class="button button-secondary" href="{{ url_for('admin_home') }}">← Quay lại</a>
+    </div>
+  </div>
+  {% with placeholder="Tìm theo mã hoặc tên khuyến mãi" %}{% include "admin/_search.html" %}{% endwith %}
+  <div class="panel table-wrap detail-panel">
+    {% if promotions %}
+    <table>
+      <thead><tr><th>Khuyến mãi</th><th>Giảm</th><th>Thời gian</th><th>Hiệu lực</th><th>Trạng thái</th><th></th></tr></thead>
+      <tbody>
+      {% for promo in promotions %}
+        <tr>
+          <td><span class="feed-title">{{ promo.name }}</span><small>{{ promo.code }}</small></td>
+          <td>{{ promo.discount_percent }}%</td>
+          <td>{{ promo.start_date or '…' }} → {{ promo.end_date or '…' }}</td>
+          <td>{% include "admin/_promo_period.html" %}</td>
+          <td>{% if promo.is_active == 1 %}<span class="active-pill">Hiện</span>{% else %}<span class="status-label">Đã ẩn</span>{% endif %}</td>
+          <td class="admin-actions">
+            <a class="button button-small button-secondary" href="{{ url_for('admin_promotion_detail', code=promo.code) }}">Xem chi tiết</a>
+            <form method="post" action="{{ url_for('admin_promotion_toggle', code=promo.code) }}" class="inline-form">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="next" value="list">
+              <button class="button button-small" type="submit">{{ 'Ẩn' if promo.is_active == 1 else 'Hiện' }}</button>
+            </form>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div class="empty-state"><h3>Chưa có khuyến mãi</h3></div>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

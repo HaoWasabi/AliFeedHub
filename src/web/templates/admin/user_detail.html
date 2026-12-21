@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Chi tiết user — Ali Feed Hub{% endblock %}
+{% block content %}
+<section class="page-shell">
+  <div class="page-heading">
+    <div><span class="eyebrow">USER</span><h1>{{ user.get_global_name() or user.get_username() }}</h1><p>@{{ user.get_username() }}</p></div>
+    <a class="button button-secondary" href="{{ url_for('admin_users') }}">← Quay lại</a>
+  </div>
+  <div class="panel detail-panel">
+    <div class="detail-heading-actions">
+      {% if user.get_avatar_url() %}<img class="detail-feed-logo" src="{{ user.get_avatar_url() }}" alt="">{% endif %}
+      {% if user.is_active() %}<span class="active-pill">Hoạt động</span>{% else %}<span class="status-label">Đã khóa</span>{% endif %}
+      <form method="post" action="{{ url_for('admin_user_toggle', discord_id=user.get_discord_id()) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="button button-small" type="submit">{{ 'Khóa user' if user.is_active() else 'Mở khóa user' }}</button>
+      </form>
+    </div>
+    <dl class="detail-meta">
+      <div><dt>Discord ID</dt><dd>{{ user.get_discord_id() }}</dd></div>
+      <div><dt>Ngày tạo</dt><dd>{{ user.get_created_time() or '—' }}</dd></div>
+      <div><dt>Gói hiện tại</dt><dd>{{ subscription.get_plan_code()|capitalize if subscription else 'Free' }}</dd></div>
+      <div><dt>Trạng thái gói</dt><dd>{{ subscription.get_status()|capitalize if subscription else 'Active' }}</dd></div>
+    </dl>
+    {% if subscription %}
+    <div class="admin-actions detail-actions">
+      {% if subscription.get_status() == 'pending' %}
+        <form method="post" action="{{ url_for('admin_user_subscription', discord_id=user.get_discord_id()) }}" class="inline-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="approve">
+          <button class="button button-small" type="submit">Duyệt yêu cầu {{ subscription.get_plan_code()|capitalize }}</button>
+        </form>
+        <form method="post" action="{{ url_for('admin_user_subscription', discord_id=user.get_discord_id()) }}" class="inline-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="reject">
+          <button class="button button-small button-secondary" type="submit">Từ chối</button>
+        </form>
+      {% elif subscription.get_plan_code() != 'free' %}
+        <form method="post" action="{{ url_for('admin_user_subscription', discord_id=user.get_discord_id()) }}" class="inline-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="downgrade">
+          <button class="button button-small button-secondary" type="submit">Hạ về gói Free</button>
+        </form>
+      {% endif %}
+    </div>
+    {% endif %}
+  </div>
+  <div class="panel">
+    <div class="panel-heading"><h2>Đăng nhập gần đây</h2></div>
+    {% if logins %}<ul>{% for item in logins %}<li>{{ item }}</li>{% endfor %}</ul>{% else %}<p class="muted">Chưa có lịch sử.</p>{% endif %}
+  </div>
+</section>
+{% endblock %}

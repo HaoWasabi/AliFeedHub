@@ -18,6 +18,8 @@
         <span class="status-label">Yêu cầu đang chờ xử lý</span>
       {% elif subscription.get_plan_code() == 'pro' and subscription.get_status() == 'active' %}
         <span class="current-plan">Đang hoạt động</span>
+      {% elif not pro_available %}
+        <span class="status-label">Tạm ngừng đăng ký</span>
       {% else %}
         <form method="post">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

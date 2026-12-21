@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Quản trị — Ali Feed Hub{% endblock %}
+{% block content %}
+<section class="page-shell">
+  <div class="page-heading"><div><span class="eyebrow">ADMIN</span><h1>Trang quản trị</h1><p>Chọn mục cần quản lý.</p></div></div>
+  <div class="metric-grid">
+    <a class="metric-card" href="{{ url_for('admin_users') }}"><span>USER</span><strong>Quản lý User</strong><small>Xem, khóa và mở khóa tài khoản</small></a>
+    <a class="metric-card" href="{{ url_for('admin_plans') }}"><span>GÓI</span><strong>Quản lý Gói</strong><small>Tạo, chỉnh sửa, ẩn/hiện gói</small></a>
+    <a class="metric-card" href="{{ url_for('admin_admins') }}"><span>ADMIN</span><strong>Quản lý Admin</strong><small>Danh sách và tạo tài khoản admin</small></a>
+    <a class="metric-card" href="{{ url_for('admin_promotions') }}"><span>KHUYẾN MÃI</span><strong>Quản lý Khuyến mãi</strong><small>Tạo, chỉnh sửa, ẩn/hiện khuyến mãi</small></a>
+  </div>
+</section>
+{% endblock %}
