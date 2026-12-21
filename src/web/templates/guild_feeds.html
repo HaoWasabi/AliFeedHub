@@ -2,51 +2,51 @@
 {% block title %}{{ guild.name }} — Ali Feed Hub{% endblock %}
 {% block content %}
 <section class="page-shell">
-  <div class="breadcrumb"><a href="{{ url_for('dashboard') }}">Dashboard</a><span>/</span><span>{{ guild.name }}</span></div>
+  <div class="breadcrumb"><a href="{{ url_for('dashboard') }}">{{ _('Dashboard') }}</a><span>/</span><span>{{ guild.name }}</span></div>
   <div class="page-heading">
-    <div><span class="eyebrow">SERVER WORKSPACE</span><h1>{{ guild.name }}</h1><p>Chọn channel và quản lý các nguồn tin tự động.</p></div>
-    <a class="button button-secondary" href="{{ url_for('dashboard') }}">Quay lại</a>
+    <div><span class="eyebrow">{{ _('SERVER WORKSPACE') }}</span><h1>{{ guild.name }}</h1><p>{{ _('Chọn channel và quản lý các nguồn tin tự động.') }}</p></div>
+    <a class="button button-secondary" href="{{ url_for('dashboard') }}">{{ _('Quay lại') }}</a>
   </div>
   <section class="panel add-feed-panel">
-    <div class="panel-heading"><div><span class="eyebrow">THÊM NGUỒN</span><h2>Kết nối RSS hoặc Atom</h2></div><span class="feature-icon purple">＋</span></div>
+    <div class="panel-heading"><div><span class="eyebrow">{{ _('THÊM NGUỒN') }}</span><h2>{{ _('Kết nối RSS hoặc Atom') }}</h2></div><span class="feature-icon purple">＋</span></div>
     {% if channels %}
       <form method="post" class="feed-form">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <label for="feed_url">Địa chỉ RSS/Atom hoặc website</label>
+        <label for="feed_url">{{ _('Địa chỉ RSS/Atom hoặc website') }}</label>
         <input id="feed_url" name="feed_url" type="url" placeholder="https://example.com/feed.xml" maxlength="2048" required>
-        <label for="channel-search">Gửi bài mới đến</label>
-        <input id="channel-search" type="text" list="channel-options" placeholder="Nhập tên channel để tìm..." autocomplete="off" required>
+        <label for="channel-search">{{ _('Gửi bài mới đến') }}</label>
+        <input id="channel-search" type="text" list="channel-options" placeholder="{{ _('Nhập tên channel để tìm...') }}" autocomplete="off" required data-invalid-message="{{ _('Hãy chọn một channel trong danh sách gợi ý.') }}">
         <datalist id="channel-options">
           {% for channel in channels %}<option value="{{ channel.name }}" data-channel-id="{{ channel.id }}" label="# {{ channel.name }}"></option>{% endfor %}
         </datalist>
         <input id="channel_id" name="channel_id" type="hidden">
-        <div class="form-footer"><span>Chỉ nhập nguồn công khai qua HTTP/HTTPS.</span><button class="button" type="submit">Thêm feed <span aria-hidden="true">→</span></button></div>
+        <div class="form-footer"><span>{{ _('Chỉ nhập nguồn công khai qua HTTP/HTTPS.') }}</span><button class="button" type="submit">{{ _('Thêm feed') }} <span aria-hidden="true">→</span></button></div>
       </form>
     {% else %}
-      <div class="empty-inline">Bot chưa có quyền truy cập channel văn bản nào trong server này. Hãy mời bot hoặc kiểm tra quyền xem/gửi tin nhắn.</div>
+      <div class="empty-inline">{{ _('Bot chưa có quyền truy cập channel văn bản nào trong server này. Hãy mời bot hoặc kiểm tra quyền xem/gửi tin nhắn.') }}</div>
     {% endif %}
   </section>
 
   <section class="panel feed-panel">
-    <div class="panel-heading"><div><span class="eyebrow">RSS / ATOM</span><h2>Nguồn trong server</h2></div><span class="count-pill">{{ feeds|length }} nguồn</span></div>
+    <div class="panel-heading"><div><span class="eyebrow">RSS / ATOM</span><h2>{{ _('Nguồn trong server') }}</h2></div><span class="count-pill">{{ _('{count} nguồn', count=feeds|length) }}</span></div>
     {% if feeds %}
       <div class="managed-feed-list">
         {% for feed in feeds %}
           <article class="managed-feed">
             <div class="feed-badge">↗</div>
             <div class="managed-feed-info"><a class="feed-title" href="{{ feed.get_link_feed() }}" target="_blank" rel="noopener noreferrer">{{ feed.get_title_feed() }}</a><small>{{ feed.get_link_feed() }}</small><span class="channel-tag"># {{ channels|selectattr('id', 'equalto', feed.get_channel_id())|map(attribute='name')|first|default(feed.get_channel_id(), true) }}</span></div>
-            <a class="button button-small button-secondary detail-action" href="{{ url_for('feed_detail', guild_id=guild.id, channel_id=feed.get_channel_id(), link_atom_feed=feed.get_link_atom_feed()) }}">Chi tiết feed</a>
-            <form method="post" action="{{ url_for('delete_feed', guild_id=guild.id) }}" onsubmit="return confirm('Tắt feed này? Dữ liệu cũ vẫn được lưu.');">
+            <a class="button button-small button-secondary detail-action" href="{{ url_for('feed_detail', guild_id=guild.id, channel_id=feed.get_channel_id(), link_atom_feed=feed.get_link_atom_feed()) }}">{{ _('Chi tiết feed') }}</a>
+            <form method="post" action="{{ url_for('delete_feed', guild_id=guild.id) }}" data-confirm="{{ _('Tắt feed này? Dữ liệu cũ vẫn được lưu.') }}">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
               <input type="hidden" name="channel_id" value="{{ feed.get_channel_id() }}">
               <input type="hidden" name="link_atom_feed" value="{{ feed.get_link_atom_feed() }}">
-              <button class="button-danger" type="submit">Tắt feed</button>
+              <button class="button-danger" type="submit">{{ _('Tắt feed') }}</button>
             </form>
           </article>
         {% endfor %}
       </div>
     {% else %}
-      <div class="empty-state"><span class="empty-icon">⌁</span><h3>Chưa có nguồn tin trong server</h3><p>Thêm RSS/Atom phía trên để bot bắt đầu theo dõi.</p></div>
+      <div class="empty-state"><span class="empty-icon">⌁</span><h3>{{ _('Chưa có nguồn tin trong server') }}</h3><p>{{ _('Thêm RSS/Atom phía trên để bot bắt đầu theo dõi.') }}</p></div>
     {% endif %}
   </section>
 </section>
@@ -54,25 +54,25 @@
   const channelSearch = document.getElementById("channel-search");
   const channelOptions = document.getElementById("channel-options");
   const channelId = document.getElementById("channel_id");
-  const feedForm = channelSearch.form;
 
-  function syncChannelSelection() {
-    const option = Array.from(channelOptions.options).find(
-      (item) => item.value === channelSearch.value
-    );
-    channelId.value = option ? option.dataset.channelId : "";
-    channelSearch.setCustomValidity(
-      option ? "" : "Hãy chọn một channel trong danh sách gợi ý."
-    );
+  if (channelSearch) {
+    const feedForm = channelSearch.form;
+    const syncChannelSelection = function () {
+      const option = Array.from(channelOptions.options).find(
+        (item) => item.value === channelSearch.value
+      );
+      channelId.value = option ? option.dataset.channelId : "";
+      channelSearch.setCustomValidity(option ? "" : channelSearch.dataset.invalidMessage);
+    };
+
+    channelSearch.addEventListener("input", syncChannelSelection);
+    feedForm.addEventListener("submit", function (event) {
+      syncChannelSelection();
+      if (!channelId.value) {
+        event.preventDefault();
+        channelSearch.reportValidity();
+      }
+    });
   }
-
-  channelSearch.addEventListener("input", syncChannelSelection);
-  feedForm.addEventListener("submit", function (event) {
-    syncChannelSelection();
-    if (!channelId.value) {
-      event.preventDefault();
-      channelSearch.reportValidity();
-    }
-  });
 </script>
 {% endblock %}

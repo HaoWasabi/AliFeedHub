@@ -1,29 +1,29 @@
 {% extends "base.html" %}
-{% block title %}Quản lý User — Ali Feed Hub{% endblock %}
+{% block title %}{{ _('Quản lý User') }} — Ali Feed Hub{% endblock %}
 {% block content %}
 <section class="page-shell">
   <div class="page-heading">
-    <div><span class="eyebrow">ADMIN</span><h1>Quản lý User</h1><p>{{ users|length }} tài khoản.</p></div>
-    <a class="button button-secondary" href="{{ url_for('admin_home') }}">← Quay lại</a>
+    <div><span class="eyebrow">ADMIN</span><h1>{{ _('Quản lý User') }}</h1><p>{{ _('{count} tài khoản.', count=users|length) }}</p></div>
+    <a class="button button-secondary" href="{{ url_for('admin_home') }}">← {{ _('Quay lại') }}</a>
   </div>
-  {% with placeholder="Tìm theo tên hoặc Discord ID" %}{% include "admin/_search.html" %}{% endwith %}
+  {% with placeholder=_("Tìm theo tên hoặc Discord ID") %}{% include "admin/_search.html" %}{% endwith %}
   <div class="panel table-wrap">
     {% if users %}
     <table>
-      <thead><tr><th>User</th><th>Discord ID</th><th>Ngày tạo</th><th>Trạng thái</th><th></th></tr></thead>
+      <thead><tr><th>{{ _('User') }}</th><th>Discord ID</th><th>{{ _('Ngày tạo') }}</th><th>{{ _('Trạng thái') }}</th><th></th></tr></thead>
       <tbody>
       {% for user in users %}
         <tr>
           <td><span class="feed-title">{{ user.get_global_name() or user.get_username() }}</span><small>@{{ user.get_username() }}</small></td>
           <td>{{ user.get_discord_id() }}</td>
           <td>{{ user.get_created_time() or '—' }}</td>
-          <td>{% if user.is_active() %}<span class="active-pill">Hoạt động</span>{% else %}<span class="status-label">Đã khóa</span>{% endif %}</td>
+          <td>{% if user.is_active() %}<span class="active-pill">{{ _('Hoạt động') }}</span>{% else %}<span class="status-label">{{ _('Đã khóa') }}</span>{% endif %}</td>
           <td class="admin-actions">
-            <a class="button button-small button-secondary" href="{{ url_for('admin_user_detail', discord_id=user.get_discord_id()) }}">Xem chi tiết</a>
+            <a class="button button-small button-secondary" href="{{ url_for('admin_user_detail', discord_id=user.get_discord_id()) }}">{{ _('Xem chi tiết') }}</a>
             <form method="post" action="{{ url_for('admin_user_toggle', discord_id=user.get_discord_id()) }}" class="inline-form">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
               <input type="hidden" name="next" value="list">
-              <button class="button button-small" type="submit">{{ 'Khóa' if user.is_active() else 'Mở khóa' }}</button>
+              <button class="button button-small" type="submit">{{ _('Khóa') if user.is_active() else _('Mở khóa') }}</button>
             </form>
           </td>
         </tr>
@@ -31,7 +31,7 @@
       </tbody>
     </table>
     {% else %}
-    <div class="empty-state"><h3>Chưa có user</h3></div>
+    <div class="empty-state"><h3>{{ _('Chưa có user') }}</h3></div>
     {% endif %}
   </div>
 </section>

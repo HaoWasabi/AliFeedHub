@@ -1,38 +1,38 @@
 {% extends "base.html" %}
-{% block title %}Chi tiết khuyến mãi — Ali Feed Hub{% endblock %}
+{% block title %}{{ _('Chi tiết khuyến mãi') }} — Ali Feed Hub{% endblock %}
 {% block content %}
 <section class="page-shell">
   <div class="page-heading">
-    <div><span class="eyebrow">KHUYẾN MÃI</span><h1>{{ promo.name }}</h1><p>Mã: {{ promo.code }}</p></div>
-    <a class="button button-secondary" href="{{ url_for('admin_promotions') }}">← Quay lại</a>
+    <div><span class="eyebrow">{{ _('KHUYẾN MÃI') }}</span><h1>{{ promo.name }}</h1><p>{{ _('Mã: {code}', code=promo.code) }}</p></div>
+    <a class="button button-secondary" href="{{ url_for('admin_promotions') }}">← {{ _('Quay lại') }}</a>
   </div>
   <div class="panel detail-panel">
     <div class="detail-heading-actions">
-      {% if promo.is_active == 1 %}<span class="active-pill">Hiện</span>{% else %}<span class="status-label">Đã ẩn</span>{% endif %}
+      {% if promo.is_active == 1 %}<span class="active-pill">{{ _('Đang hiện') }}</span>{% else %}<span class="status-label">{{ _('Đã ẩn') }}</span>{% endif %}
       {% include "admin/_promo_period.html" %}
       <form method="post" action="{{ url_for('admin_promotion_toggle', code=promo.code) }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <button class="button button-small" type="submit">{{ 'Ẩn khuyến mãi' if promo.is_active == 1 else 'Hiện khuyến mãi' }}</button>
+        <button class="button button-small" type="submit">{{ _('Ẩn khuyến mãi') if promo.is_active == 1 else _('Hiện khuyến mãi') }}</button>
       </form>
     </div>
     <dl class="detail-meta">
-      <div><dt>Giảm giá</dt><dd>{{ promo.discount_percent }}%</dd></div>
-      <div><dt>Ngày tạo</dt><dd>{{ promo.created_time or '—' }}</dd></div>
-      <div><dt>Bắt đầu</dt><dd>{{ promo.start_date or '—' }}</dd></div>
-      <div><dt>Kết thúc</dt><dd>{{ promo.end_date or '—' }}</dd></div>
+      <div><dt>{{ _('Giảm giá') }}</dt><dd>{{ promo.discount_percent }}%</dd></div>
+      <div><dt>{{ _('Ngày tạo') }}</dt><dd>{{ promo.created_time or '—' }}</dd></div>
+      <div><dt>{{ _('Bắt đầu') }}</dt><dd>{{ promo.start_date or '—' }}</dd></div>
+      <div><dt>{{ _('Kết thúc') }}</dt><dd>{{ promo.end_date or '—' }}</dd></div>
     </dl>
     <p class="detail-description">{{ promo.description }}</p>
   </div>
   <div class="panel">
-    <div class="panel-heading"><h2>Chỉnh sửa</h2></div>
+    <div class="panel-heading"><h2>{{ _('Chỉnh sửa') }}</h2></div>
     <form method="post" class="admin-form admin-form-grid">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <label>Tên<input name="name" required maxlength="100" value="{{ promo.name }}"></label>
-      <label>Giảm (%)<input name="discount_percent" type="number" min="0" max="100" value="{{ promo.discount_percent }}"></label>
-      <label>Bắt đầu<input name="start_date" type="date" value="{{ promo.start_date }}"></label>
-      <label>Kết thúc<input name="end_date" type="date" value="{{ promo.end_date }}"></label>
-      <label class="span-2">Mô tả<textarea name="description" maxlength="500" rows="3">{{ promo.description }}</textarea></label>
-      <button class="button" type="submit">Lưu thay đổi</button>
+      <label>{{ _('Tên') }}<input name="name" required maxlength="100" value="{{ promo.name }}"></label>
+      <label>{{ _('Giảm (%)') }}<input name="discount_percent" type="number" min="0" max="100" value="{{ promo.discount_percent }}"></label>
+      <label>{{ _('Bắt đầu') }}<input name="start_date" type="date" value="{{ promo.start_date }}"></label>
+      <label>{{ _('Kết thúc') }}<input name="end_date" type="date" value="{{ promo.end_date }}"></label>
+      <label class="span-2">{{ _('Mô tả') }}<textarea name="description" maxlength="500" rows="3">{{ promo.description }}</textarea></label>
+      <button class="button" type="submit">{{ _('Lưu thay đổi') }}</button>
     </form>
   </div>
 </section>

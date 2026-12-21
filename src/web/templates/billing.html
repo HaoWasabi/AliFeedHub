@@ -1,34 +1,34 @@
 {% extends "base.html" %}
-{% block title %}Gói dịch vụ — Ali Feed Hub{% endblock %}
+{% block title %}{{ _('Gói dịch vụ') }} — Ali Feed Hub{% endblock %}
 {% block content %}
 <section class="page-shell billing-shell">
-  <div class="page-heading"><div><span class="eyebrow">PLANS</span><h1>Chọn gói phù hợp</h1><p>Quản lý trạng thái dịch vụ. Thanh toán trực tuyến chưa được tích hợp.</p></div></div>
+  <div class="page-heading"><div><span class="eyebrow">{{ _('PLANS') }}</span><h1>{{ _('Chọn gói phù hợp') }}</h1><p>{{ _('Quản lý trạng thái dịch vụ. Thanh toán trực tuyến chưa được tích hợp.') }}</p></div></div>
   <div class="pricing-grid">
     <article class="pricing-card {% if subscription.get_plan_code() == 'free' %}plan-current{% endif %}">
-      <span class="eyebrow">BẮT ĐẦU</span><h2>Free</h2><p class="price">Miễn phí</p>
-      <p class="muted">Dùng các tính năng cơ bản để kết nối bot với server.</p>
-      <ul><li>Đăng nhập Discord</li><li>Quản lý RSS/Atom</li><li>Tự động gửi bài mới</li></ul>
-      {% if subscription.get_plan_code() == 'free' %}<span class="current-plan">Gói hiện tại</span>{% else %}<span class="status-label">Đã chọn trước đó</span>{% endif %}
+      <span class="eyebrow">{{ _('BẮT ĐẦU') }}</span><h2>Free</h2><p class="price">{{ _('Miễn phí') }}</p>
+      <p class="muted">{{ _('Dùng các tính năng cơ bản để kết nối bot với server.') }}</p>
+      <ul><li>{{ _('Đăng nhập Discord') }}</li><li>{{ _('Quản lý RSS/Atom') }}</li><li>{{ _('Tự động gửi bài mới') }}</li></ul>
+      {% if subscription.get_plan_code() == 'free' %}<span class="current-plan">{{ _('Gói hiện tại') }}</span>{% else %}<span class="status-label">{{ _('Đã chọn trước đó') }}</span>{% endif %}
     </article>
     <article class="pricing-card pricing-featured {% if subscription.get_plan_code() == 'pro' %}plan-current{% endif %}">
-      <span class="eyebrow">DÀNH CHO CỘNG ĐỒNG ĐANG PHÁT TRIỂN</span><h2>Pro</h2><p class="price">Sắp ra mắt</p>
-      <p class="muted">Gửi yêu cầu quan tâm; đội ngũ có thể xác nhận gói khi billing được triển khai.</p>
-      <ul><li>Nhiều server và nguồn hơn</li><li>Quản lý feed nâng cao</li><li>Ưu tiên hỗ trợ</li></ul>
+      <span class="eyebrow">{{ _('DÀNH CHO CỘNG ĐỒNG ĐANG PHÁT TRIỂN') }}</span><h2>Pro</h2><p class="price">{{ _('Sắp ra mắt') }}</p>
+      <p class="muted">{{ _('Gửi yêu cầu quan tâm; đội ngũ có thể xác nhận gói khi billing được triển khai.') }}</p>
+      <ul><li>{{ _('Nhiều server và nguồn hơn') }}</li><li>{{ _('Quản lý feed nâng cao') }}</li><li>{{ _('Ưu tiên hỗ trợ') }}</li></ul>
       {% if subscription.get_status() == 'pending' and subscription.get_plan_code() == 'pro' %}
-        <span class="status-label">Yêu cầu đang chờ xử lý</span>
+        <span class="status-label">{{ _('Yêu cầu đang chờ xử lý') }}</span>
       {% elif subscription.get_plan_code() == 'pro' and subscription.get_status() == 'active' %}
-        <span class="current-plan">Đang hoạt động</span>
+        <span class="current-plan">{{ _('Đang hoạt động') }}</span>
       {% elif not pro_available %}
-        <span class="status-label">Tạm ngừng đăng ký</span>
+        <span class="status-label">{{ _('Tạm ngừng đăng ký') }}</span>
       {% else %}
         <form method="post">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <input type="hidden" name="plan_code" value="pro">
-          <button class="button button-full" type="submit">Gửi yêu cầu nâng cấp</button>
+          <button class="button button-full" type="submit">{{ _('Gửi yêu cầu nâng cấp') }}</button>
         </form>
       {% endif %}
     </article>
   </div>
-  <p class="billing-note">Chưa có khoản thanh toán nào được thực hiện. Yêu cầu Pro chỉ được lưu ở trạng thái chờ xử lý.</p>
+  <p class="billing-note">{{ _('Chưa có khoản thanh toán nào được thực hiện. Yêu cầu Pro chỉ được lưu ở trạng thái chờ xử lý.') }}</p>
 </section>
 {% endblock %}

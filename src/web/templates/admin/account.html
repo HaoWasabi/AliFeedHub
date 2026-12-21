@@ -1,27 +1,27 @@
 {% extends "base.html" %}
-{% block title %}Tài khoản admin — Ali Feed Hub{% endblock %}
+{% block title %}{{ _('Tài khoản admin') }} — Ali Feed Hub{% endblock %}
 {% block content %}
 <section class="page-shell">
-  <div class="page-heading"><div><span class="eyebrow">ADMIN</span><h1>Tài khoản admin</h1><p>Đang đăng nhập: {{ session.get('admin') }}</p></div></div>
+  <div class="page-heading"><div><span class="eyebrow">ADMIN</span><h1>{{ _('Tài khoản admin') }}</h1><p>{{ _('Đang đăng nhập: {name}', name=session.get('admin')) }}</p></div></div>
   <div class="panel admin-form-panel">
-    <h2>Đổi mật khẩu</h2>
+    <h2>{{ _('Đổi mật khẩu') }}</h2>
     <form method="post" class="admin-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <input type="hidden" name="action" value="change_password">
-      <label>Mật khẩu hiện tại<input name="current_password" type="password" required autocomplete="current-password"></label>
-      <label>Mật khẩu mới<input name="new_password" type="password" required minlength="8" autocomplete="new-password"></label>
-      <label>Xác nhận mật khẩu mới<input name="confirm_password" type="password" required minlength="8" autocomplete="new-password"></label>
-      <button class="button" type="submit">Đổi mật khẩu</button>
+      <label>{{ _('Mật khẩu hiện tại') }}<input name="current_password" type="password" required autocomplete="current-password"></label>
+      <label>{{ _('Mật khẩu mới') }}<input name="new_password" type="password" required minlength="8" autocomplete="new-password"></label>
+      <label>{{ _('Xác nhận mật khẩu mới') }}<input name="confirm_password" type="password" required minlength="8" autocomplete="new-password"></label>
+      <button class="button" type="submit">{{ _('Đổi mật khẩu') }}</button>
     </form>
   </div>
   <div class="panel admin-form-panel">
-    <h2>Tạo admin mới</h2>
+    <h2>{{ _('Tạo admin mới') }}</h2>
     <form method="post" class="admin-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <input type="hidden" name="action" value="create_admin">
-      <label>Tên đăng nhập<input name="username" required maxlength="64" autocomplete="off"></label>
-      <label>Mật khẩu<input name="password" type="password" required minlength="8" autocomplete="new-password"></label>
-      <button class="button" type="submit">Tạo admin</button>
+      <label>{{ _('Tên đăng nhập') }}<input name="username" required maxlength="64" autocomplete="off"></label>
+      <label>{{ _('Mật khẩu') }}<input name="password" type="password" required minlength="8" autocomplete="new-password"></label>
+      <button class="button" type="submit">{{ _('Tạo admin') }}</button>
     </form>
   </div>
 </section>

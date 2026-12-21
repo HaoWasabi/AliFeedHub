@@ -1,51 +1,51 @@
 {% extends "base.html" %}
-{% block title %}Quản trị — Ali Feed Hub{% endblock %}
+{% block title %}{{ _('Quản trị') }} — Ali Feed Hub{% endblock %}
 {% block content %}
 <section class="page-shell">
-  <div class="page-heading"><div><span class="eyebrow">ADMIN</span><h1>Trang quản trị</h1><p>Chọn mục cần quản lý.</p></div></div>
+  <div class="page-heading"><div><span class="eyebrow">ADMIN</span><h1>{{ _('Trang quản trị') }}</h1><p>{{ _('Chọn mục cần quản lý.') }}</p></div></div>
   <div class="metric-grid">
-    <a class="metric-card" href="{{ url_for('admin_users') }}"><span>USER</span><strong>Quản lý User</strong><small>Xem, khóa và mở khóa tài khoản</small></a>
-    <a class="metric-card" href="{{ url_for('admin_plans') }}"><span>GÓI</span><strong>Quản lý Gói</strong><small>Tạo, chỉnh sửa, ẩn/hiện gói</small></a>
-    <a class="metric-card" href="{{ url_for('admin_admins') }}"><span>ADMIN</span><strong>Quản lý Admin</strong><small>Danh sách và tạo tài khoản admin</small></a>
-    <a class="metric-card" href="{{ url_for('admin_promotions') }}"><span>KHUYẾN MÃI</span><strong>Quản lý Khuyến mãi</strong><small>Tạo, chỉnh sửa, ẩn/hiện khuyến mãi</small></a>
+    <a class="metric-card" href="{{ url_for('admin_users') }}"><span>{{ _('USER') }}</span><strong>{{ _('Quản lý User') }}</strong><small>{{ _('Xem, khóa và mở khóa tài khoản') }}</small></a>
+    <a class="metric-card" href="{{ url_for('admin_plans') }}"><span>{{ _('GÓI') }}</span><strong>{{ _('Quản lý Gói') }}</strong><small>{{ _('Tạo, chỉnh sửa, ẩn/hiện gói') }}</small></a>
+    <a class="metric-card" href="{{ url_for('admin_admins') }}"><span>ADMIN</span><strong>{{ _('Quản lý Admin') }}</strong><small>{{ _('Danh sách và tạo tài khoản admin') }}</small></a>
+    <a class="metric-card" href="{{ url_for('admin_promotions') }}"><span>{{ _('KHUYẾN MÃI') }}</span><strong>{{ _('Quản lý Khuyến mãi') }}</strong><small>{{ _('Tạo, chỉnh sửa, ẩn/hiện khuyến mãi') }}</small></a>
   </div>
 
   {% set t = stats.totals %}
-  <div class="page-heading stats-heading"><div><span class="eyebrow">THỐNG KÊ</span><h2>Tổng quan hệ thống</h2><p>Số liệu {{ stats.days }} ngày gần nhất tính theo giờ UTC lưu trong database.</p></div></div>
+  <div class="page-heading stats-heading"><div><span class="eyebrow">{{ _('THỐNG KÊ') }}</span><h2>{{ _('Tổng quan hệ thống') }}</h2><p>{{ _('Số liệu {days} ngày gần nhất tính theo giờ UTC lưu trong database.', days=stats.days) }}</p></div></div>
   <div class="stat-grid">
-    <article class="metric-card"><span>TỔNG USER</span><strong>{{ t.users }}</strong><small>{{ t.users - t.users_locked }} hoạt động · {{ t.users_locked }} bị khóa</small></article>
-    <article class="metric-card"><span>USER MỚI ({{ stats.days }} NGÀY)</span><strong>{{ stats.new_users_total }}</strong><small>Đăng nhập lần đầu</small></article>
-    <article class="metric-card"><span>LƯỢT ĐĂNG NHẬP ({{ stats.days }} NGÀY)</span><strong>{{ stats.logins_total }}</strong><small>Qua Discord OAuth</small></article>
-    <a class="metric-card" href="{{ url_for('admin_users') }}"><span>YÊU CẦU NÂNG CẤP CHỜ DUYỆT</span><strong>{{ t.pending_requests }}</strong><small>Duyệt tại trang chi tiết user</small></a>
-    <article class="metric-card"><span>SERVER / FEED HOẠT ĐỘNG</span><strong>{{ t.servers }} / {{ t.feeds }}</strong><small>{{ t.entries }} bài đã lưu</small></article>
-    <article class="metric-card"><span>GÓI / KHUYẾN MÃI ĐANG HIỆN</span><strong>{{ t.plans_visible }} / {{ t.promotions_visible }}</strong><small>Trên tổng {{ t.plans }} gói · {{ t.promotions }} khuyến mãi</small></article>
+    <article class="metric-card"><span>{{ _('TỔNG USER') }}</span><strong>{{ t.users }}</strong><small>{{ _('{active} hoạt động · {locked} bị khóa', active=t.users - t.users_locked, locked=t.users_locked) }}</small></article>
+    <article class="metric-card"><span>{{ _('USER MỚI ({days} NGÀY)', days=stats.days) }}</span><strong>{{ stats.new_users_total }}</strong><small>{{ _('Đăng nhập lần đầu') }}</small></article>
+    <article class="metric-card"><span>{{ _('LƯỢT ĐĂNG NHẬP ({days} NGÀY)', days=stats.days) }}</span><strong>{{ stats.logins_total }}</strong><small>{{ _('Qua Discord OAuth') }}</small></article>
+    <a class="metric-card" href="{{ url_for('admin_users') }}"><span>{{ _('YÊU CẦU NÂNG CẤP CHỜ DUYỆT') }}</span><strong>{{ t.pending_requests }}</strong><small>{{ _('Duyệt tại trang chi tiết user') }}</small></a>
+    <article class="metric-card"><span>{{ _('SERVER / FEED HOẠT ĐỘNG') }}</span><strong>{{ t.servers }} / {{ t.feeds }}</strong><small>{{ _('{count} bài đã lưu', count=t.entries) }}</small></article>
+    <article class="metric-card"><span>{{ _('GÓI / KHUYẾN MÃI ĐANG HIỆN') }}</span><strong>{{ t.plans_visible }} / {{ t.promotions_visible }}</strong><small>{{ _('Trên tổng {plans} gói · {promotions} khuyến mãi', plans=t.plans, promotions=t.promotions) }}</small></article>
   </div>
 
   <div class="chart-grid">
     <section class="panel">
-      <div class="panel-heading"><div><span class="eyebrow">ĐĂNG NHẬP</span><h2>Lượt đăng nhập theo ngày</h2></div><span class="count-pill">{{ stats.logins_total }} lượt</span></div>
-      {% with series=stats.logins, bar_color="#a78bfa", chart_label="Biểu đồ lượt đăng nhập theo ngày" %}{% include "admin/_bar_chart.html" %}{% endwith %}
+      <div class="panel-heading"><div><span class="eyebrow">{{ _('ĐĂNG NHẬP') }}</span><h2>{{ _('Lượt đăng nhập theo ngày') }}</h2></div><span class="count-pill">{{ _('{count} lượt', count=stats.logins_total) }}</span></div>
+      {% with series=stats.logins, bar_color="#a78bfa", chart_label=_("Biểu đồ lượt đăng nhập theo ngày") %}{% include "admin/_bar_chart.html" %}{% endwith %}
     </section>
     <section class="panel">
-      <div class="panel-heading"><div><span class="eyebrow">GÓI</span><h2>Phân bổ user theo gói</h2></div><span class="count-pill">{{ stats.plans.total }} user</span></div>
+      <div class="panel-heading"><div><span class="eyebrow">{{ _('GÓI') }}</span><h2>{{ _('Phân bổ user theo gói') }}</h2></div><span class="count-pill">{{ _('{count} user', count=stats.plans.total) }}</span></div>
       {% if stats.plans.total %}
         <div class="donut-wrap">
-          <div class="donut" role="img" aria-label="Biểu đồ phân bổ user theo gói" style="background: conic-gradient({{ stats.plans.gradient }});"><span>{{ stats.plans.total }}</span></div>
+          <div class="donut" role="img" aria-label="{{ _('Biểu đồ phân bổ user theo gói') }}" style="background: conic-gradient({{ stats.plans.gradient }});"><span>{{ stats.plans.total }}</span></div>
           <ul class="chart-legend">
-            {% for s in stats.plans.slices %}<li><i style="background: {{ s.color }}"></i>{{ s.label }}<b>{{ s.value }} ({{ s.percent }}%)</b></li>{% endfor %}
+            {% for s in stats.plans.slices %}<li><i style="background: {{ s.color }}"></i>{{ s.name }}{% if s.status %} ({{ _(s.status) }}){% endif %}<b>{{ s.value }} ({{ s.percent }}%)</b></li>{% endfor %}
           </ul>
         </div>
-      {% else %}<div class="empty-state"><h3>Chưa có dữ liệu gói</h3></div>{% endif %}
+      {% else %}<div class="empty-state"><h3>{{ _('Chưa có dữ liệu gói') }}</h3></div>{% endif %}
     </section>
     <section class="panel">
-      <div class="panel-heading"><div><span class="eyebrow">FEED</span><h2>Bài đăng mới theo ngày</h2></div><span class="count-pill">{{ stats.entries_total }} bài</span></div>
-      {% with series=stats.entries, bar_color="#70a7ff", chart_label="Biểu đồ bài đăng mới theo ngày" %}{% include "admin/_bar_chart.html" %}{% endwith %}
+      <div class="panel-heading"><div><span class="eyebrow">FEED</span><h2>{{ _('Bài đăng mới theo ngày') }}</h2></div><span class="count-pill">{{ _('{count} bài', count=stats.entries_total) }}</span></div>
+      {% with series=stats.entries, bar_color="#70a7ff", chart_label=_("Biểu đồ bài đăng mới theo ngày") %}{% include "admin/_bar_chart.html" %}{% endwith %}
     </section>
     <section class="panel">
-      <div class="panel-heading"><div><span class="eyebrow">KHUYẾN MÃI</span><h2>Khuyến mãi đang hiện theo hiệu lực</h2></div></div>
-      <div class="hbar-list" role="img" aria-label="Biểu đồ khuyến mãi theo hiệu lực">
+      <div class="panel-heading"><div><span class="eyebrow">{{ _('KHUYẾN MÃI') }}</span><h2>{{ _('Khuyến mãi đang hiện theo hiệu lực') }}</h2></div></div>
+      <div class="hbar-list" role="img" aria-label="{{ _('Biểu đồ khuyến mãi theo hiệu lực') }}">
         {% for row in stats.promotions %}
-          <div class="hbar-row"><span>{{ row.label }}</span><div class="hbar-track"><i style="width: {{ row.percent }}%; background: {{ row.color }}"></i></div><b>{{ row.value }}</b></div>
+          <div class="hbar-row"><span>{{ _(row.label) }}</span><div class="hbar-track"><i style="width: {{ row.percent }}%; background: {{ row.color }}"></i></div><b>{{ row.value }}</b></div>
         {% endfor %}
       </div>
     </section>

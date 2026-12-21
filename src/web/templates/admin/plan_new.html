@@ -1,20 +1,20 @@
 {% extends "base.html" %}
-{% block title %}Tạo gói — Ali Feed Hub{% endblock %}
+{% block title %}{{ _('Tạo gói') }} — Ali Feed Hub{% endblock %}
 {% block content %}
 <section class="page-shell admin-login">
   <div class="panel admin-form-panel">
-    <span class="eyebrow">GÓI</span>
-    <h1>Tạo gói</h1>
+    <span class="eyebrow">{{ _('GÓI') }}</span>
+    <h1>{{ _('Tạo gói') }}</h1>
     <form method="post" class="admin-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <label>Mã gói<input name="plan_code" required maxlength="32" placeholder="vd: pro-plus" value="{{ request.form.get('plan_code', '') }}"></label>
-      <label>Tên gói<input name="name" required maxlength="100" value="{{ request.form.get('name', '') }}"></label>
-      <label>Giá (đ)<input name="price" type="number" min="0" step="1" value="{{ request.form.get('price', '0') }}"></label>
-      <label>Thời hạn (ngày)<input name="duration_days" type="number" min="0" step="1" value="{{ request.form.get('duration_days', '30') }}"></label>
-      <label>Mô tả<textarea name="description" maxlength="500" rows="3">{{ request.form.get('description', '') }}</textarea></label>
-      <button class="button button-full" type="submit">Tạo gói</button>
+      <label>{{ _('Mã gói') }}<input name="plan_code" required maxlength="32" placeholder="{{ _('vd: pro-plus') }}" value="{{ request.form.get('plan_code', '') }}"></label>
+      <label>{{ _('Tên gói') }}<input name="name" required maxlength="100" value="{{ request.form.get('name', '') }}"></label>
+      <label>{{ _('Giá (đ)') }}<input name="price" type="number" min="0" step="1" value="{{ request.form.get('price', '0') }}"></label>
+      <label>{{ _('Thời hạn (ngày)') }}<input name="duration_days" type="number" min="0" step="1" value="{{ request.form.get('duration_days', '30') }}"></label>
+      <label>{{ _('Mô tả') }}<textarea name="description" maxlength="500" rows="3">{{ request.form.get('description', '') }}</textarea></label>
+      <button class="button button-full" type="submit">{{ _('Tạo gói') }}</button>
     </form>
-    <a class="button button-secondary button-full" href="{{ url_for('admin_plans') }}">← Quay lại</a>
+    <a class="button button-secondary button-full" href="{{ url_for('admin_plans') }}">← {{ _('Quay lại') }}</a>
   </div>
 </section>
 {% endblock %}

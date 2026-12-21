@@ -1,21 +1,21 @@
 {% extends "base.html" %}
-{% block title %}Tạo khuyến mãi — Ali Feed Hub{% endblock %}
+{% block title %}{{ _('Tạo khuyến mãi') }} — Ali Feed Hub{% endblock %}
 {% block content %}
 <section class="page-shell admin-login">
   <div class="panel admin-form-panel">
-    <span class="eyebrow">KHUYẾN MÃI</span>
-    <h1>Tạo khuyến mãi</h1>
+    <span class="eyebrow">{{ _('KHUYẾN MÃI') }}</span>
+    <h1>{{ _('Tạo khuyến mãi') }}</h1>
     <form method="post" class="admin-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <label>Mã<input name="code" required maxlength="32" placeholder="vd: SUMMER20" value="{{ request.form.get('code', '') }}"></label>
-      <label>Tên<input name="name" required maxlength="100" value="{{ request.form.get('name', '') }}"></label>
-      <label>Giảm (%)<input name="discount_percent" type="number" min="0" max="100" value="{{ request.form.get('discount_percent', '10') }}"></label>
-      <label>Bắt đầu<input name="start_date" type="date" value="{{ request.form.get('start_date', '') }}"></label>
-      <label>Kết thúc<input name="end_date" type="date" value="{{ request.form.get('end_date', '') }}"></label>
-      <label>Mô tả<textarea name="description" maxlength="500" rows="3">{{ request.form.get('description', '') }}</textarea></label>
-      <button class="button button-full" type="submit">Tạo khuyến mãi</button>
+      <label>{{ _('Mã') }}<input name="code" required maxlength="32" placeholder="{{ _('vd: SUMMER20') }}" value="{{ request.form.get('code', '') }}"></label>
+      <label>{{ _('Tên') }}<input name="name" required maxlength="100" value="{{ request.form.get('name', '') }}"></label>
+      <label>{{ _('Giảm (%)') }}<input name="discount_percent" type="number" min="0" max="100" value="{{ request.form.get('discount_percent', '10') }}"></label>
+      <label>{{ _('Bắt đầu') }}<input name="start_date" type="date" value="{{ request.form.get('start_date', '') }}"></label>
+      <label>{{ _('Kết thúc') }}<input name="end_date" type="date" value="{{ request.form.get('end_date', '') }}"></label>
+      <label>{{ _('Mô tả') }}<textarea name="description" maxlength="500" rows="3">{{ request.form.get('description', '') }}</textarea></label>
+      <button class="button button-full" type="submit">{{ _('Tạo khuyến mãi') }}</button>
     </form>
-    <a class="button button-secondary button-full" href="{{ url_for('admin_promotions') }}">← Quay lại</a>
+    <a class="button button-secondary button-full" href="{{ url_for('admin_promotions') }}">← {{ _('Quay lại') }}</a>
   </div>
 </section>
 {% endblock %}

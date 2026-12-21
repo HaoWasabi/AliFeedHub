@@ -1,28 +1,28 @@
 {% extends "base.html" %}
-{% block title %}Ali Feed Hub — Tin mới, gửi đúng nơi{% endblock %}
+{% block title %}Ali Feed Hub — {{ _('Tin mới, gửi đúng nơi') }}{% endblock %}
 {% block content %}
 <section class="hero">
   <div class="hero-copy">
-    <div class="eyebrow"><span class="status-dot"></span> RSS & Atom cho cộng đồng Discord</div>
-    <h1>Tin mới từ web.<br><span class="gradient-text">Gửi thẳng vào Discord.</span></h1>
-    <p class="hero-lead">Kết nối nguồn tin bạn quan tâm, chọn server và channel, để Ali tự theo dõi bài đăng mới thay bạn.</p>
+    <div class="eyebrow"><span class="status-dot"></span> {{ _('RSS & Atom cho cộng đồng Discord') }}</div>
+    <h1>{{ _('Tin mới từ web.') }}<br><span class="gradient-text">{{ _('Gửi thẳng vào Discord.') }}</span></h1>
+    <p class="hero-lead">{{ _('Kết nối nguồn tin bạn quan tâm, chọn server và channel, để Ali tự theo dõi bài đăng mới thay bạn.') }}</p>
     <div class="hero-actions">
-      <a class="button" href="{{ url_for('login') }}">Bắt đầu với Discord <span aria-hidden="true">→</span></a>
-      <a class="text-link" href="#how-it-works">Tìm hiểu cách hoạt động</a>
+      <a class="button" href="{{ url_for('login') }}">{{ _('Bắt đầu với Discord') }} <span aria-hidden="true">→</span></a>
+      <a class="text-link" href="#how-it-works">{{ _('Tìm hiểu cách hoạt động') }}</a>
     </div>
-    <div class="trust-note"><span class="avatar-stack"><i>A</i><i>R</i><i>+</i></span> Tập trung vào cộng đồng của bạn, không bỏ lỡ cập nhật mới.</div>
+    <div class="trust-note"><span class="avatar-stack"><i>A</i><i>R</i><i>+</i></span> {{ _('Tập trung vào cộng đồng của bạn, không bỏ lỡ cập nhật mới.') }}</div>
   </div>
-  <div class="hero-visual" aria-label="Minh họa bảng tin Discord">
+  <div class="hero-visual" aria-label="{{ _('Minh họa bảng tin Discord') }}">
     <div class="orbit orbit-one"></div><div class="orbit orbit-two"></div>
     <div class="signal-card">
-      <div class="signal-head"><span class="signal-icon">↗</span><span><b>FEED ACTIVITY</b><small>Giao diện xem trước</small></span><span class="live-pill">DEMO</span></div>
+      <div class="signal-head"><span class="signal-icon">↗</span><span><b>FEED ACTIVITY</b><small>{{ _('Giao diện xem trước') }}</small></span><span class="live-pill">DEMO</span></div>
       <div class="feed-preview">
-        <div class="feed-source"><span class="source-avatar">N</span><span><b>Newsroom Daily</b><small>news.example.com</small></span><span class="feed-time">vừa xong</span></div>
-        <h3>Bản tin mới đã sẵn sàng cho cộng đồng của bạn</h3>
-        <p>Ali phát hiện nội dung mới và gửi đến đúng channel đã chọn.</p>
+        <div class="feed-source"><span class="source-avatar">N</span><span><b>Newsroom Daily</b><small>news.example.com</small></span><span class="feed-time">{{ _('vừa xong') }}</span></div>
+        <h3>{{ _('Bản tin mới đã sẵn sàng cho cộng đồng của bạn') }}</h3>
+        <p>{{ _('Ali phát hiện nội dung mới và gửi đến đúng channel đã chọn.') }}</p>
         <div class="preview-footer"><span>#・news-updates</span><span>RSS&nbsp; ↗</span></div>
       </div>
-      <div class="signal-stats"><div><b>RSS</b><small>Nguồn tin</small></div><div><b>Discord</b><small>Channel nhận tin</small></div><div><b>Auto</b><small>Gửi bài mới</small></div></div>
+      <div class="signal-stats"><div><b>RSS</b><small>{{ _('Nguồn tin') }}</small></div><div><b>Discord</b><small>{{ _('Channel nhận tin') }}</small></div><div><b>Auto</b><small>{{ _('Gửi bài mới') }}</small></div></div>
     </div>
     <div class="floating-chip chip-top"><span class="chip-dot"></span> Feed connected</div>
     <div class="floating-chip chip-bottom"><span>✦</span> Discord-ready</div>
@@ -30,21 +30,21 @@
 </section>
 
 <section class="feature-section" id="features">
-  <div class="section-heading"><span class="eyebrow">MỌI THỨ Ở MỘT NƠI</span><h2>Cộng đồng luôn bắt kịp tin mới</h2><p>Thiết lập nhanh, quản lý rõ ràng, cập nhật tự động.</p></div>
+  <div class="section-heading"><span class="eyebrow">{{ _('MỌI THỨ Ở MỘT NƠI') }}</span><h2>{{ _('Cộng đồng luôn bắt kịp tin mới') }}</h2><p>{{ _('Thiết lập nhanh, quản lý rõ ràng, cập nhật tự động.') }}</p></div>
   <div class="feature-grid">
-    <article class="feature-card"><span class="feature-icon purple">⌁</span><h3>Nhiều nguồn tin</h3><p>Kết nối RSS và Atom từ website, blog và các nền tảng có cung cấp feed.</p></article>
-    <article class="feature-card"><span class="feature-icon blue">▤</span><h3>Đúng server, đúng channel</h3><p>Chọn server bạn quản trị và đưa từng nguồn tin đến channel phù hợp.</p></article>
-    <article class="feature-card"><span class="feature-icon green">↻</span><h3>Tự động cập nhật</h3><p>Bot kiểm tra bài đăng mới định kỳ và gửi thông báo để bạn không phải làm thủ công.</p></article>
+    <article class="feature-card"><span class="feature-icon purple">⌁</span><h3>{{ _('Nhiều nguồn tin') }}</h3><p>{{ _('Kết nối RSS và Atom từ website, blog và các nền tảng có cung cấp feed.') }}</p></article>
+    <article class="feature-card"><span class="feature-icon blue">▤</span><h3>{{ _('Đúng server, đúng channel') }}</h3><p>{{ _('Chọn server bạn quản trị và đưa từng nguồn tin đến channel phù hợp.') }}</p></article>
+    <article class="feature-card"><span class="feature-icon green">↻</span><h3>{{ _('Tự động cập nhật') }}</h3><p>{{ _('Bot kiểm tra bài đăng mới định kỳ và gửi thông báo để bạn không phải làm thủ công.') }}</p></article>
   </div>
 </section>
 
 <section class="steps-section" id="how-it-works">
-  <div class="section-heading"><span class="eyebrow">BẮT ĐẦU TRONG VÀI PHÚT</span><h2>Ba bước đơn giản</h2></div>
+  <div class="section-heading"><span class="eyebrow">{{ _('BẮT ĐẦU TRONG VÀI PHÚT') }}</span><h2>{{ _('Ba bước đơn giản') }}</h2></div>
   <div class="steps-grid">
-    <div class="step"><span>01</span><h3>Đăng nhập Discord</h3><p>Xác thực bằng Discord và chọn server bạn có quyền quản trị.</p></div>
-    <div class="step"><span>02</span><h3>Thêm RSS hoặc Atom</h3><p>Nhập địa chỉ nguồn tin và chọn channel nhận bài đăng.</p></div>
-    <div class="step"><span>03</span><h3>Để Ali theo dõi</h3><p>Bài mới sẽ được bot gửi vào channel đã cấu hình.</p></div>
+    <div class="step"><span>01</span><h3>{{ _('Đăng nhập Discord') }}</h3><p>{{ _('Xác thực bằng Discord và chọn server bạn có quyền quản trị.') }}</p></div>
+    <div class="step"><span>02</span><h3>{{ _('Thêm RSS hoặc Atom') }}</h3><p>{{ _('Nhập địa chỉ nguồn tin và chọn channel nhận bài đăng.') }}</p></div>
+    <div class="step"><span>03</span><h3>{{ _('Để Ali theo dõi') }}</h3><p>{{ _('Bài mới sẽ được bot gửi vào channel đã cấu hình.') }}</p></div>
   </div>
-  <div class="bottom-cta"><div><h2>Sẵn sàng kết nối server?</h2><p>Bắt đầu bằng tài khoản Discord của bạn.</p></div><a class="button" href="{{ url_for('login') }}">Đăng nhập Discord <span aria-hidden="true">→</span></a></div>
+  <div class="bottom-cta"><div><h2>{{ _('Sẵn sàng kết nối server?') }}</h2><p>{{ _('Bắt đầu bằng tài khoản Discord của bạn.') }}</p></div><a class="button" href="{{ url_for('login') }}">{{ _('Đăng nhập Discord') }} <span aria-hidden="true">→</span></a></div>
 </section>
 {% endblock %}

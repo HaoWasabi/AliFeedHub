@@ -1,10 +1,10 @@
 {% extends "base.html" %}
-{% block title %}Lỗi {{ error_code }} — Ali Feed Hub{% endblock %}
+{% block title %}{{ _('Lỗi {code}', code=error_code) }} — Ali Feed Hub{% endblock %}
 {% block content %}
 <section class="error-page">
   <span class="eyebrow">ERROR {{ error_code }}</span>
-  <h1>Không thể hoàn tất yêu cầu</h1>
+  <h1>{{ _('Không thể hoàn tất yêu cầu') }}</h1>
   <p>{{ error_message }}</p>
-  <a class="button" href="{{ url_for('admin_home') if current_admin else (url_for('dashboard') if current_user else url_for('index')) }}">Quay lại</a>
+  <a class="button" href="{{ url_for('admin_home') if current_admin else (url_for('dashboard') if current_user else url_for('index')) }}">{{ _('Quay lại') }}</a>
 </section>
 {% endblock %}

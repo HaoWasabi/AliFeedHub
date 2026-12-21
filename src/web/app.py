@@ -38,6 +38,7 @@ from bll.stats_bll import StatsBLL
 from bll.subscription_bll import SubscriptionBLL
 from bll.user_bll import UserBLL
 from dal.oauth_session_dal import OAuthSessionDAL
+from web.i18n import LANG_COOKIE, LANGUAGES, current_language, gettext as _t
 from dto.channel_dto import ChannelDTO
 from dto.feed_dto import FeedDTO
 from dto.plan_dto import PlanDTO
@@ -126,18 +127,18 @@ def _persist_oauth_session(auth_id: str, auth_session: dict) -> None:
         auth_session["discord_id"],
         encrypted_session,
     ):
-        raise RuntimeError("Không thể lưu phiên đăng nhập Discord.")
+        raise RuntimeError(_t("Không thể lưu phiên đăng nhập Discord."))
 
 
 def _login_required():
     if not session.get("user") or not _current_oauth_session():
         session.clear()
-        flash("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.", "warning")
+        flash(_t("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại."), "warning")
         return redirect(url_for("login"))
     user = UserBLL().get_user(session["user"]["discord_id"])
     if user and not user.is_active():
         session.clear()
-        flash("Tài khoản của bạn đã bị khóa.", "error")
+        flash(_t("Tài khoản của bạn đã bị khóa."), "error")
         return redirect(url_for("index"))
     return None
 
@@ -154,16 +155,58 @@ def _validate_csrf():
     supplied = request.form.get("csrf_token", "")
     expected = session.get("csrf_token", "")
     if not supplied or not expected or not secrets.compare_digest(supplied, expected):
-        abort(400, description="Yêu cầu không hợp lệ. Hãy tải lại trang và thử lại.")
+        abort(400, description=_t("Yêu cầu không hợp lệ. Hãy tải lại trang và thử lại."))
 
 
 @app.context_processor
 def inject_template_data():
+    lang = current_language()
     return {
         "csrf_token": _csrf_token,
         "current_user": session.get("user"),
         "current_admin": session.get("admin"),
+        "_": _t,
+        "current_lang": lang,
+        "html_lang": LANGUAGES[lang][2],
+        "languages": LANGUAGES,
+        "lang_next": _current_relative_url(),
     }
+
+
+def _current_relative_url() -> str:
+    if not request:
+        return "/"
+    path = request.full_path
+    return path[:-1] if path.endswith("?") else path
+
+
+def _safe_next_url(target: str) -> str:
+    # Only allow same-site relative paths to avoid open redirects.
+    if (
+        not target
+        or not target.startswith("/")
+        or target.startswith("//")
+        or "\\" in target
+        or any(ord(ch) < 32 for ch in target)
+    ):
+        return url_for("index")
+    return target
+
+
+@app.route("/lang/<code>")
+def set_language(code: str):
+    if code not in LANGUAGES:
+        abort(404)
+    response = redirect(_safe_next_url(request.args.get("next", "")))
+    response.set_cookie(
+        LANG_COOKIE,
+        code,
+        max_age=365 * 24 * 3600,
+        httponly=True,
+        samesite="Lax",
+        secure=app.config["SESSION_COOKIE_SECURE"],
+    )
+    return response
 
 
 def _refresh_access_token(auth_session, auth_id=None) -> str:
@@ -172,7 +215,7 @@ def _refresh_access_token(auth_session, auth_id=None) -> str:
 
     refresh_token = auth_session.get("refresh_token")
     if not refresh_token:
-        raise RuntimeError("Phiên Discord đã hết hạn. Vui lòng đăng nhập lại.")
+        raise RuntimeError(_t("Phiên Discord đã hết hạn. Vui lòng đăng nhập lại."))
 
     response = requests.post(
         DISCORD_TOKEN_ENDPOINT,
@@ -234,7 +277,7 @@ def _admin_guilds():
 def _authorized_guild(guild_id: str):
     guild = next((item for item in _admin_guilds() if item["id"] == guild_id), None)
     if not guild:
-        abort(403, description="Bạn không có quyền quản trị server này.")
+        abort(403, description=_t("Bạn không có quyền quản trị server này."))
     return guild
 
 
@@ -252,7 +295,7 @@ def _active_guild_channel(guild_id: str, channel_id: str):
 def _bot_channels(guild_id: str):
     bot_token = os.getenv("DISCORD_TOKEN")
     if not bot_token:
-        raise RuntimeError("DISCORD_TOKEN chưa được cấu hình.")
+        raise RuntimeError(_t("DISCORD_TOKEN chưa được cấu hình."))
     response = requests.get(
         f"{DISCORD_API}/guilds/{guild_id}/channels",
         headers={"Authorization": f"Bot {bot_token}"},
@@ -284,7 +327,7 @@ def _bot_is_in_guild(guild_id: str):
 def _bot_invite_url(guild_id: str) -> str:
     client_id = os.getenv("DISCORD_BOT_CLIENT_ID") or os.getenv("DISCORD_CLIENT_ID")
     if not client_id:
-        raise RuntimeError("DISCORD_BOT_CLIENT_ID chưa được cấu hình.")
+        raise RuntimeError(_t("DISCORD_BOT_CLIENT_ID chưa được cấu hình."))
     params = {
         "client_id": client_id,
         "scope": "bot applications.commands",
@@ -305,17 +348,17 @@ def _validate_feed_url(value: str) -> str:
         or parsed.username
         or parsed.password
     ):
-        raise ValueError("Hãy nhập URL RSS/Atom hoặc website hợp lệ (http/https).")
+        raise ValueError(_t("Hãy nhập URL RSS/Atom hoặc website hợp lệ (http/https)."))
 
     hostname = parsed.hostname.lower()
     if hostname == "localhost" or hostname.endswith(".localhost") or hostname.endswith(".local"):
-        raise ValueError("Không thể dùng địa chỉ máy nội bộ làm nguồn feed.")
+        raise ValueError(_t("Không thể dùng địa chỉ máy nội bộ làm nguồn feed."))
     try:
         address = ipaddress.ip_address(hostname)
     except ValueError:
         address = None
     if address is not None and not address.is_global:
-        raise ValueError("Không thể dùng địa chỉ IP nội bộ làm nguồn feed.")
+        raise ValueError(_t("Không thể dùng địa chỉ IP nội bộ làm nguồn feed."))
     return value
 
 
@@ -337,13 +380,13 @@ def _resolve_feed(value: str):
     if not feed_dto or not feed_dto.get_title_feed().strip():
         discovered_url = get_rss_link(value)
         if not discovered_url:
-            raise ValueError("Không tìm thấy nguồn RSS/Atom hợp lệ trên website này.")
+            raise ValueError(_t("Không tìm thấy nguồn RSS/Atom hợp lệ trên website này."))
         discovered_url = _validate_feed_url(urljoin(value, discovered_url))
         feed_data = read_rss_link(rss_link=discovered_url)
         feed_dto = feed_data[0] if feed_data else None
         resolved_url = discovered_url
     if not feed_dto or not feed_dto.get_title_feed().strip():
-        raise ValueError("Nguồn không có tiêu đề feed hợp lệ.")
+        raise ValueError(_t("Nguồn không có tiêu đề feed hợp lệ."))
     try:
         feed_dto.set_link_feed(_validate_feed_url(feed_dto.get_link_feed()))
     except ValueError:
@@ -357,12 +400,12 @@ def _ensure_active_server_channel(guild, selected_channel):
     server_bll.insert_server(ServerDTO(guild["id"], guild["name"]))
     server = server_bll.get_server_by_server_id(guild["id"])
     if not server:
-        raise RuntimeError("Không thể lưu server Discord vào database.")
+        raise RuntimeError(_t("Không thể lưu server Discord vào database."))
     if server and (server.get_state() != 1 or server.get_server_name() != guild["name"]):
         server.set_state(1)
         server.set_server_name(guild["name"])
         if not server_bll.update_server(server):
-            raise RuntimeError("Không thể kích hoạt server Discord trong database.")
+            raise RuntimeError(_t("Không thể kích hoạt server Discord trong database."))
 
     channel_bll = ChannelBLL()
     channel_bll.insert_channel(ChannelDTO(
@@ -370,7 +413,7 @@ def _ensure_active_server_channel(guild, selected_channel):
     ))
     channel = channel_bll.get_channel_by_channel_id(selected_channel["id"])
     if not channel:
-        raise RuntimeError("Không thể lưu channel Discord vào database.")
+        raise RuntimeError(_t("Không thể lưu channel Discord vào database."))
     if channel and (
         channel.get_state() != 1
         or channel.get_channel_name() != selected_channel["name"]
@@ -380,7 +423,7 @@ def _ensure_active_server_channel(guild, selected_channel):
         channel.set_channel_name(selected_channel["name"])
         channel.set_server_id(guild["id"])
         if not channel_bll.update_channel(channel):
-            raise RuntimeError("Không thể kích hoạt channel Discord trong database.")
+            raise RuntimeError(_t("Không thể kích hoạt channel Discord trong database."))
 
 
 @app.route("/")
@@ -394,12 +437,12 @@ def index():
 def login():
     if not os.getenv("FLASK_SECRET_KEY"):
         flash(
-            "Hãy cấu hình FLASK_SECRET_KEY cố định để duy trì đăng nhập sau khi khởi động lại.",
+            _t("Hãy cấu hình FLASK_SECRET_KEY cố định để duy trì đăng nhập sau khi khởi động lại."),
             "error",
         )
         return redirect(url_for("index"))
     if not _oauth_configured():
-        flash("Discord OAuth chưa được cấu hình trong biến môi trường.", "error")
+        flash(_t("Discord OAuth chưa được cấu hình trong biến môi trường."), "error")
         return redirect(url_for("index"))
     state = secrets.token_urlsafe(32)
     session["oauth_state"] = state
@@ -417,25 +460,24 @@ def login():
 def discord_callback():
     error = request.args.get("error")
     if error:
-        flash("Bạn đã hủy hoặc không thể hoàn tất đăng nhập Discord.", "warning")
+        flash(_t("Bạn đã hủy hoặc không thể hoàn tất đăng nhập Discord."), "warning")
         return redirect(url_for("index"))
     expected_state = session.pop("oauth_state", None)
     supplied_state = request.args.get("state", "")
     if not expected_state or not secrets.compare_digest(expected_state, supplied_state):
         flash(
-            "Không thể xác minh phiên đăng nhập Discord. Hãy bắt đầu đăng nhập từ nút "
-            "trên Ali Feed Hub và dùng cùng một địa chỉ truy cập (localhost hoặc 127.0.0.1).",
+            _t("Không thể xác minh phiên đăng nhập Discord. Hãy bắt đầu đăng nhập từ nút trên Ali Feed Hub và dùng cùng một địa chỉ truy cập (localhost hoặc 127.0.0.1)."),
             "warning",
         )
         return redirect(url_for("index"))
     if not os.getenv("FLASK_SECRET_KEY"):
         flash(
-            "Hãy cấu hình FLASK_SECRET_KEY cố định để duy trì đăng nhập sau khi khởi động lại.",
+            _t("Hãy cấu hình FLASK_SECRET_KEY cố định để duy trì đăng nhập sau khi khởi động lại."),
             "error",
         )
         return redirect(url_for("index"))
     if not request.args.get("code") or not _oauth_configured():
-        abort(400, description="Thiếu mã xác thực Discord.")
+        abort(400, description=_t("Thiếu mã xác thực Discord."))
 
     try:
         token_response = requests.post(
@@ -473,15 +515,15 @@ def discord_callback():
             avatar_url=avatar_url,
         )
         if not UserBLL().save_user(user):
-            raise RuntimeError("Không thể lưu hồ sơ Discord vào database.")
+            raise RuntimeError(_t("Không thể lưu hồ sơ Discord vào database."))
         saved_user = UserBLL().get_user(discord_id)
         if saved_user and not saved_user.is_active():
-            flash("Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản trị viên.", "error")
+            flash(_t("Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản trị viên."), "error")
             return redirect(url_for("index"))
         if not SubscriptionBLL().ensure_free_plan(discord_id):
-            raise RuntimeError("Không thể khởi tạo gói tài khoản.")
+            raise RuntimeError(_t("Không thể khởi tạo gói tài khoản."))
         if not UserBLL().record_login(discord_id):
-            raise RuntimeError("Không thể lưu lịch sử đăng nhập.")
+            raise RuntimeError(_t("Không thể lưu lịch sử đăng nhập."))
 
         auth_id = secrets.token_urlsafe(32)
         auth_session = {
@@ -502,11 +544,11 @@ def discord_callback():
             "avatar_url": avatar_url,
         }
         _csrf_token()
-        flash("Đăng nhập Discord thành công.", "success")
+        flash(_t("Đăng nhập Discord thành công."), "success")
         return redirect(url_for("dashboard"))
     except (requests.RequestException, KeyError, RuntimeError) as error:
         logger.exception("Discord OAuth callback failed")
-        flash(f"Không thể đăng nhập Discord: {error}", "error")
+        flash(_t("Không thể đăng nhập Discord: {error}", error=error), "error")
         return redirect(url_for("index"))
 
 
@@ -523,10 +565,10 @@ def logout():
             session_deleted = False
     session.clear()
     if session_deleted:
-        flash("Bạn đã đăng xuất.", "success")
+        flash(_t("Bạn đã đăng xuất."), "success")
     else:
         flash(
-            "Đã đăng xuất khỏi trình duyệt nhưng không thể xóa phiên đã lưu.",
+            _t("Đã đăng xuất khỏi trình duyệt nhưng không thể xóa phiên đã lưu."),
             "warning",
         )
     return redirect(url_for("index"))
@@ -541,7 +583,7 @@ def dashboard():
         guilds = _admin_guilds()
     except (requests.RequestException, RuntimeError) as error:
         logger.exception("Unable to load Discord guilds")
-        flash(f"Không thể tải danh sách server Discord: {error}", "error")
+        flash(_t("Không thể tải danh sách server Discord: {error}", error=error), "error")
         guilds = []
 
     for guild in guilds:
@@ -619,7 +661,7 @@ def guild_feeds(guild_id: str):
         discord_channels = _bot_channels(guild_id)
     except (requests.RequestException, RuntimeError) as error:
         logger.exception("Unable to load channels for guild %s", guild_id)
-        flash(f"Không thể tải channel. Hãy kiểm tra bot đã được mời vào server: {error}", "error")
+        flash(_t("Không thể tải channel. Hãy kiểm tra bot đã được mời vào server: {error}", error=error), "error")
         return redirect(url_for("dashboard"))
 
     if request.method == "POST":
@@ -630,7 +672,7 @@ def guild_feeds(guild_id: str):
             None,
         )
         if not selected_channel:
-            abort(400, description="Channel không hợp lệ.")
+            abort(400, description=_t("Channel không hợp lệ."))
         try:
             source_url = _validate_feed_url(request.form.get("feed_url", ""))
             feed_dto, resolved_url = _resolve_feed(source_url)
@@ -638,9 +680,9 @@ def guild_feeds(guild_id: str):
             feed_dto.set_channel_id(channel_id)
             result = FeedBLL().insert_feed(feed_dto)
             if result:
-                flash(f"Đã thêm nguồn {feed_dto.get_title_feed()} vào #{selected_channel['name']}.", "success")
+                flash(_t("Đã thêm nguồn {title} vào #{channel}.", title=feed_dto.get_title_feed(), channel=selected_channel['name']), "success")
             else:
-                flash("Nguồn này đã được đăng ký và đang hoạt động trong channel.", "warning")
+                flash(_t("Nguồn này đã được đăng ký và đang hoạt động trong channel."), "warning")
         except (ValueError, RuntimeError, requests.RequestException) as error:
             logger.exception("Unable to add feed for guild %s", guild_id)
             flash(str(error), "error")
@@ -672,7 +714,7 @@ def feed_detail(guild_id: str):
         guild = _authorized_guild(guild_id)
     except (requests.RequestException, RuntimeError) as error:
         logger.exception("Unable to authorize guild %s", guild_id)
-        flash(f"Không thể xác minh quyền truy cập server: {error}", "error")
+        flash(_t("Không thể xác minh quyền truy cập server: {error}", error=error), "error")
         return redirect(url_for("dashboard"))
 
     channel_id = request.args.get("channel_id", "")
@@ -722,7 +764,7 @@ def entry_detail(guild_id: str):
         guild = _authorized_guild(guild_id)
     except (requests.RequestException, RuntimeError) as error:
         logger.exception("Unable to authorize guild %s", guild_id)
-        flash(f"Không thể xác minh quyền truy cập server: {error}", "error")
+        flash(_t("Không thể xác minh quyền truy cập server: {error}", error=error), "error")
         return redirect(url_for("dashboard"))
 
     channel_id = request.args.get("channel_id", "")
@@ -764,9 +806,9 @@ def delete_feed(guild_id: str):
     if not FeedBLL().get_feed_by_link_atom_feed_and_channel_id(link_atom_feed, channel_id):
         abort(404)
     if FeedBLL().delete_feed_by_link_atom_feed_and_channel_id(link_atom_feed, channel_id):
-        flash("Đã tắt feed. Dữ liệu feed và bài đăng cũ vẫn được giữ lại.", "success")
+        flash(_t("Đã tắt feed. Dữ liệu feed và bài đăng cũ vẫn được giữ lại."), "success")
     else:
-        flash("Không thể cập nhật trạng thái feed.", "error")
+        flash(_t("Không thể cập nhật trạng thái feed."), "error")
     return redirect(url_for("guild_feeds", guild_id=guild_id))
 
 
@@ -781,14 +823,14 @@ def billing():
     if request.method == "POST":
         _validate_csrf()
         if request.form.get("plan_code") != "pro":
-            abort(400, description="Gói đăng ký không hợp lệ.")
+            abort(400, description=_t("Gói đăng ký không hợp lệ."))
         if not _plan_available("pro"):
-            flash("Gói Pro hiện không mở đăng ký.", "warning")
+            flash(_t("Gói Pro hiện không mở đăng ký."), "warning")
             return redirect(url_for("billing"))
         if subscription_bll.request_pro_plan(discord_id):
-            flash("Đã ghi nhận yêu cầu gói Pro. Thanh toán trực tuyến chưa được bật.", "success")
+            flash(_t("Đã ghi nhận yêu cầu gói Pro. Thanh toán trực tuyến chưa được bật."), "success")
         else:
-            flash("Yêu cầu Pro đang chờ xử lý hoặc gói đã được kích hoạt.", "warning")
+            flash(_t("Yêu cầu Pro đang chờ xử lý hoặc gói đã được kích hoạt."), "warning")
         return redirect(url_for("billing"))
     return render_template(
         "billing.html",
@@ -806,10 +848,18 @@ def _plan_available(plan_code: str) -> bool:
 @app.errorhandler(403)
 @app.errorhandler(404)
 def handle_http_error(error):
+    message = error.description
+    if message == type(error).description:
+        # Replace Werkzeug's built-in English text with a translatable one.
+        message = {
+            400: _t("Yêu cầu không hợp lệ."),
+            403: _t("Bạn không có quyền truy cập trang này."),
+            404: _t("Không tìm thấy trang hoặc dữ liệu được yêu cầu."),
+        }.get(error.code, message)
     return render_template(
         "error.html",
         error_code=error.code,
-        error_message=error.description,
+        error_message=message,
     ), error.code
 
 
@@ -822,7 +872,7 @@ _admin_failures_lock = threading.Lock()
 
 def _admin_required():
     if not session.get("admin"):
-        flash("Vui lòng đăng nhập quản trị.", "warning")
+        flash(_t("Vui lòng đăng nhập quản trị."), "warning")
         return redirect(url_for("admin_login"))
     return None
 
@@ -868,15 +918,15 @@ def admin_admin_new():
         password = request.form.get("password", "")
         try:
             if not re.fullmatch(r"[A-Za-z0-9_.-]{3,32}", username):
-                raise ValueError("Tên đăng nhập gồm 3-32 ký tự chữ, số, '.', '-' hoặc '_'.")
+                raise ValueError(_t("Tên đăng nhập gồm 3-32 ký tự chữ, số, '.', '-' hoặc '_'."))
             _check_password_strength(password)
             if password != request.form.get("confirm", ""):
-                raise ValueError("Mật khẩu xác nhận không khớp.")
+                raise ValueError(_t("Mật khẩu xác nhận không khớp."))
             if AdminBLL().exists(username):
-                raise ValueError("Tên đăng nhập đã tồn tại.")
+                raise ValueError(_t("Tên đăng nhập đã tồn tại."))
             if not AdminBLL().insert_admin(username, password):
-                raise ValueError("Không thể tạo admin.")
-            flash(f"Đã tạo admin {username}.", "success")
+                raise ValueError(_t("Không thể tạo admin."))
+            flash(_t("Đã tạo admin {username}.", username=username), "success")
             return redirect(url_for("admin_admins"))
         except ValueError as error:
             flash(str(error), "error")
@@ -885,7 +935,7 @@ def admin_admin_new():
 
 def _check_password_strength(password: str) -> None:
     if len(password) < 8:
-        raise ValueError("Mật khẩu phải có ít nhất 8 ký tự.")
+        raise ValueError(_t("Mật khẩu phải có ít nhất 8 ký tự."))
 
 
 @app.route("/admin/password", methods=["GET", "POST"])
@@ -899,12 +949,12 @@ def admin_password():
             new = request.form.get("new_password", "")
             _check_password_strength(new)
             if new != request.form.get("confirm", ""):
-                raise ValueError("Mật khẩu xác nhận không khớp.")
+                raise ValueError(_t("Mật khẩu xác nhận không khớp."))
             if not AdminBLL().change_password(
                 session["admin"], request.form.get("current_password", ""), new
             ):
-                raise ValueError("Mật khẩu hiện tại không đúng.")
-            flash("Đã đổi mật khẩu.", "success")
+                raise ValueError(_t("Mật khẩu hiện tại không đúng."))
+            flash(_t("Đã đổi mật khẩu."), "success")
             return redirect(url_for("admin_home"))
         except ValueError as error:
             flash(str(error), "error")
@@ -919,14 +969,14 @@ def admin_login():
         _validate_csrf()
         ip = request.remote_addr or "unknown"
         if _admin_throttled(ip):
-            flash("Đăng nhập sai quá nhiều lần. Hãy thử lại sau vài phút.", "error")
+            flash(_t("Đăng nhập sai quá nhiều lần. Hãy thử lại sau vài phút."), "error")
             return render_template("admin/login.html"), 429
         username = AdminBLL().authenticate(
             request.form.get("username", "").strip(), request.form.get("password", "")
         )
         if not username:
             _admin_record_failure(ip)
-            flash("Tên đăng nhập hoặc mật khẩu không đúng.", "error")
+            flash(_t("Tên đăng nhập hoặc mật khẩu không đúng."), "error")
             return render_template("admin/login.html"), 401
         session.clear()
         session["admin"] = username
@@ -939,7 +989,7 @@ def admin_login():
 def admin_logout():
     _validate_csrf()
     session.pop("admin", None)
-    flash("Đã đăng xuất quản trị.", "success")
+    flash(_t("Đã đăng xuất quản trị."), "success")
     return redirect(url_for("admin_login"))
 
 
@@ -963,18 +1013,18 @@ def admin_account():
             if action == "change_password":
                 new_password = request.form.get("new_password", "")
                 if new_password != request.form.get("confirm_password", ""):
-                    raise ValueError("Mật khẩu xác nhận không khớp.")
+                    raise ValueError(_t("Mật khẩu xác nhận không khớp."))
                 AdminBLL().change_password(
                     session["admin"], request.form.get("current_password", ""), new_password
                 )
-                flash("Đã đổi mật khẩu.", "success")
+                flash(_t("Đã đổi mật khẩu."), "success")
             elif action == "create_admin":
                 AdminBLL().add_admin(
                     request.form.get("username", "").strip(), request.form.get("password", "")
                 )
-                flash("Đã tạo tài khoản admin mới.", "success")
+                flash(_t("Đã tạo tài khoản admin mới."), "success")
             else:
-                abort(400, description="Thao tác không hợp lệ.")
+                abort(400, description=_t("Thao tác không hợp lệ."))
         except ValueError as error:
             flash(str(error), "error")
         return redirect(url_for("admin_account"))
@@ -1023,9 +1073,9 @@ def admin_user_toggle(discord_id: str):
     if UserBLL().set_active(discord_id, new_state):
         if not new_state:
             _revoke_user_sessions(discord_id)
-        flash("Đã mở khóa user." if new_state else "Đã khóa user.", "success")
+        flash(_t("Đã mở khóa user.") if new_state else _t("Đã khóa user."), "success")
     else:
-        flash("Không thể cập nhật trạng thái user.", "error")
+        flash(_t("Không thể cập nhật trạng thái user."), "error")
     return redirect(request.form.get("next") == "list"
                     and url_for("admin_users")
                     or url_for("admin_user_detail", discord_id=discord_id))
@@ -1054,8 +1104,8 @@ def admin_user_subscription(discord_id: str):
     elif action == "downgrade":
         ok = SubscriptionBLL().set_status(discord_id, "free", "active")
     else:
-        abort(400, description="Thao tác không hợp lệ.")
-    flash("Đã cập nhật gói của user." if ok else "Không thể cập nhật gói.", "success" if ok else "error")
+        abort(400, description=_t("Thao tác không hợp lệ."))
+    flash(_t("Đã cập nhật gói của user.") if ok else _t("Không thể cập nhật gói."), "success" if ok else "error")
     return redirect(url_for("admin_user_detail", discord_id=discord_id))
 
 
@@ -1069,12 +1119,12 @@ def admin_plan_new():
         try:
             plan = _plan_from_form(request.form, require_code=True)
             if plan.plan_code == "new":
-                raise ValueError("Mã gói không hợp lệ.")
+                raise ValueError(_t("Mã gói không hợp lệ."))
             if PlanBLL().get_plan(plan.plan_code):
-                raise ValueError("Mã gói đã tồn tại.")
+                raise ValueError(_t("Mã gói đã tồn tại."))
             if not PlanBLL().insert_plan(plan):
-                raise ValueError("Không thể tạo gói.")
-            flash("Đã tạo gói mới.", "success")
+                raise ValueError(_t("Không thể tạo gói."))
+            flash(_t("Đã tạo gói mới."), "success")
             return redirect(url_for("admin_plans"))
         except ValueError as error:
             flash(str(error), "error")
@@ -1098,18 +1148,18 @@ def _plan_from_form(form, require_code=False, code=None) -> PlanDTO:
     code = (code or form.get("plan_code", "")).strip().lower()
     name = form.get("name", "").strip()
     if require_code and not re.fullmatch(r"[a-z0-9_-]{2,32}", code):
-        raise ValueError("Mã gói chỉ gồm chữ thường, số, '-' hoặc '_' (2-32 ký tự).")
+        raise ValueError(_t("Mã gói chỉ gồm chữ thường, số, '-' hoặc '_' (2-32 ký tự)."))
     if not name or len(name) > 100:
-        raise ValueError("Tên gói không hợp lệ.")
+        raise ValueError(_t("Tên gói không hợp lệ."))
     try:
         price = float(form.get("price", "0") or 0)
         duration = int(form.get("duration_days", "0") or 0)
     except ValueError:
-        raise ValueError("Giá và thời hạn phải là số.")
+        raise ValueError(_t("Giá và thời hạn phải là số."))
     if not math.isfinite(price) or price > 1_000_000_000:
-        raise ValueError("Giá không hợp lệ.")
+        raise ValueError(_t("Giá không hợp lệ."))
     if price < 0 or duration < 0:
-        raise ValueError("Giá và thời hạn không được âm.")
+        raise ValueError(_t("Giá và thời hạn không được âm."))
     return PlanDTO(code, name, form.get("description", "").strip()[:500], price, duration)
 
 
@@ -1125,7 +1175,7 @@ def admin_plan_detail(plan_code: str):
         _validate_csrf()
         try:
             updated = _plan_from_form(request.form, code=plan_code)
-            flash("Đã lưu gói." if PlanBLL().update_plan(updated) else "Không thể lưu gói.", "success")
+            flash(_t("Đã lưu gói.") if PlanBLL().update_plan(updated) else _t("Không thể lưu gói."), "success")
         except ValueError as error:
             flash(str(error), "error")
         return redirect(url_for("admin_plan_detail", plan_code=plan_code))
@@ -1147,7 +1197,7 @@ def admin_plan_toggle(plan_code: str):
         abort(404)
     new_state = plan.is_active != 1
     ok = PlanBLL().set_active(plan_code, new_state)
-    flash(("Đã hiện gói." if new_state else "Đã ẩn gói.") if ok else "Không thể cập nhật gói.",
+    flash((_t("Đã hiện gói.") if new_state else _t("Đã ẩn gói.")) if ok else _t("Không thể cập nhật gói."),
           "success" if ok else "error")
     return redirect(request.form.get("next") == "list"
                     and url_for("admin_plans")
@@ -1164,12 +1214,12 @@ def admin_promotion_new():
         try:
             promo = _promotion_from_form(request.form, require_code=True)
             if promo.code == "NEW":
-                raise ValueError("Mã khuyến mãi không hợp lệ.")
+                raise ValueError(_t("Mã khuyến mãi không hợp lệ."))
             if PromotionBLL().get_promotion(promo.code):
-                raise ValueError("Mã khuyến mãi đã tồn tại.")
+                raise ValueError(_t("Mã khuyến mãi đã tồn tại."))
             if not PromotionBLL().insert_promotion(promo):
-                raise ValueError("Không thể tạo khuyến mãi.")
-            flash("Đã tạo khuyến mãi.", "success")
+                raise ValueError(_t("Không thể tạo khuyến mãi."))
+            flash(_t("Đã tạo khuyến mãi."), "success")
             return redirect(url_for("admin_promotions"))
         except ValueError as error:
             flash(str(error), "error")
@@ -1193,15 +1243,15 @@ def _promotion_from_form(form, require_code=False, code=None) -> PromotionDTO:
     code = (code or form.get("code", "")).strip().upper()
     name = form.get("name", "").strip()
     if require_code and not re.fullmatch(r"[A-Z0-9_-]{2,32}", code):
-        raise ValueError("Mã khuyến mãi chỉ gồm chữ, số, '-' hoặc '_' (2-32 ký tự).")
+        raise ValueError(_t("Mã khuyến mãi chỉ gồm chữ, số, '-' hoặc '_' (2-32 ký tự)."))
     if not name or len(name) > 100:
-        raise ValueError("Tên khuyến mãi không hợp lệ.")
+        raise ValueError(_t("Tên khuyến mãi không hợp lệ."))
     try:
         percent = int(form.get("discount_percent", "0") or 0)
     except ValueError:
-        raise ValueError("Phần trăm giảm phải là số nguyên.")
+        raise ValueError(_t("Phần trăm giảm phải là số nguyên."))
     if not 0 <= percent <= 100:
-        raise ValueError("Phần trăm giảm phải từ 0 đến 100.")
+        raise ValueError(_t("Phần trăm giảm phải từ 0 đến 100."))
     dates = []
     for field in ("start_date", "end_date"):
         value = form.get(field, "").strip()
@@ -1209,10 +1259,10 @@ def _promotion_from_form(form, require_code=False, code=None) -> PromotionDTO:
             try:
                 datetime.strptime(value, "%Y-%m-%d")
             except ValueError:
-                raise ValueError("Ngày phải có dạng YYYY-MM-DD.")
+                raise ValueError(_t("Ngày phải có dạng YYYY-MM-DD."))
         dates.append(value)
     if dates[0] and dates[1] and dates[0] > dates[1]:
-        raise ValueError("Ngày kết thúc phải sau ngày bắt đầu.")
+        raise ValueError(_t("Ngày kết thúc phải sau ngày bắt đầu."))
     return PromotionDTO(code, name, form.get("description", "").strip()[:500], percent, *dates)
 
 
@@ -1229,7 +1279,7 @@ def admin_promotion_detail(code: str):
         try:
             updated = _promotion_from_form(request.form, code=code)
             ok = PromotionBLL().update_promotion(updated)
-            flash("Đã lưu khuyến mãi." if ok else "Không thể lưu khuyến mãi.", "success" if ok else "error")
+            flash(_t("Đã lưu khuyến mãi.") if ok else _t("Không thể lưu khuyến mãi."), "success" if ok else "error")
         except ValueError as error:
             flash(str(error), "error")
         return redirect(url_for("admin_promotion_detail", code=code))
@@ -1247,7 +1297,7 @@ def admin_promotion_toggle(code: str):
         abort(404)
     new_state = promo.is_active != 1
     ok = PromotionBLL().set_active(code, new_state)
-    flash(("Đã hiện khuyến mãi." if new_state else "Đã ẩn khuyến mãi.") if ok else "Không thể cập nhật.",
+    flash((_t("Đã hiện khuyến mãi.") if new_state else _t("Đã ẩn khuyến mãi.")) if ok else _t("Không thể cập nhật."),
           "success" if ok else "error")
     return redirect(request.form.get("next") == "list"
                     and url_for("admin_promotions")

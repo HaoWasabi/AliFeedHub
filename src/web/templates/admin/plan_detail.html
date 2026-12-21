@@ -1,36 +1,36 @@
 {% extends "base.html" %}
-{% block title %}Chi tiết gói — Ali Feed Hub{% endblock %}
+{% block title %}{{ _('Chi tiết gói') }} — Ali Feed Hub{% endblock %}
 {% block content %}
 <section class="page-shell">
   <div class="page-heading">
-    <div><span class="eyebrow">GÓI</span><h1>{{ plan.name }}</h1><p>Mã: {{ plan.plan_code }}</p></div>
-    <a class="button button-secondary" href="{{ url_for('admin_plans') }}">← Quay lại</a>
+    <div><span class="eyebrow">{{ _('GÓI') }}</span><h1>{{ plan.name }}</h1><p>{{ _('Mã: {code}', code=plan.plan_code) }}</p></div>
+    <a class="button button-secondary" href="{{ url_for('admin_plans') }}">← {{ _('Quay lại') }}</a>
   </div>
   <div class="panel detail-panel">
     <div class="detail-heading-actions">
-      {% if plan.is_active == 1 %}<span class="active-pill">Hiện</span>{% else %}<span class="status-label">Đã ẩn</span>{% endif %}
+      {% if plan.is_active == 1 %}<span class="active-pill">{{ _('Đang hiện') }}</span>{% else %}<span class="status-label">{{ _('Đã ẩn') }}</span>{% endif %}
       <form method="post" action="{{ url_for('admin_plan_toggle', plan_code=plan.plan_code) }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <button class="button button-small" type="submit">{{ 'Ẩn gói' if plan.is_active == 1 else 'Hiện gói' }}</button>
+        <button class="button button-small" type="submit">{{ _('Ẩn gói') if plan.is_active == 1 else _('Hiện gói') }}</button>
       </form>
     </div>
     <dl class="detail-meta">
-      <div><dt>Giá</dt><dd>{{ '{:,.0f}'.format(plan.price) }} đ</dd></div>
-      <div><dt>Thời hạn</dt><dd>{{ plan.duration_days ~ ' ngày' if plan.duration_days else '—' }}</dd></div>
-      <div><dt>Số user đang dùng</dt><dd>{{ subscribers }}</dd></div>
-      <div><dt>Ngày tạo</dt><dd>{{ plan.created_time or '—' }}</dd></div>
+      <div><dt>{{ _('Giá') }}</dt><dd>{{ _('{amount} đ', amount='{:,.0f}'.format(plan.price)) }}</dd></div>
+      <div><dt>{{ _('Thời hạn') }}</dt><dd>{{ _('{count} ngày', count=plan.duration_days) if plan.duration_days else '—' }}</dd></div>
+      <div><dt>{{ _('Số user đang dùng') }}</dt><dd>{{ subscribers }}</dd></div>
+      <div><dt>{{ _('Ngày tạo') }}</dt><dd>{{ plan.created_time or '—' }}</dd></div>
     </dl>
     <p class="detail-description">{{ plan.description }}</p>
   </div>
   <div class="panel">
-    <div class="panel-heading"><h2>Chỉnh sửa</h2></div>
+    <div class="panel-heading"><h2>{{ _('Chỉnh sửa') }}</h2></div>
     <form method="post" class="admin-form admin-form-grid">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <label>Tên gói<input name="name" required maxlength="100" value="{{ plan.name }}"></label>
-      <label>Giá (đ)<input name="price" type="number" min="0" step="1" value="{{ plan.price|int }}"></label>
-      <label>Thời hạn (ngày)<input name="duration_days" type="number" min="0" step="1" value="{{ plan.duration_days }}"></label>
-      <label class="span-2">Mô tả<textarea name="description" maxlength="500" rows="3">{{ plan.description }}</textarea></label>
-      <button class="button" type="submit">Lưu thay đổi</button>
+      <label>{{ _('Tên gói') }}<input name="name" required maxlength="100" value="{{ plan.name }}"></label>
+      <label>{{ _('Giá (đ)') }}<input name="price" type="number" min="0" step="1" value="{{ plan.price|int }}"></label>
+      <label>{{ _('Thời hạn (ngày)') }}<input name="duration_days" type="number" min="0" step="1" value="{{ plan.duration_days }}"></label>
+      <label class="span-2">{{ _('Mô tả') }}<textarea name="description" maxlength="500" rows="3">{{ plan.description }}</textarea></label>
+      <button class="button" type="submit">{{ _('Lưu thay đổi') }}</button>
     </form>
   </div>
 </section>

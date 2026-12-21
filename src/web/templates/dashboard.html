@@ -1,91 +1,93 @@
 {% extends "base.html" %}
-{% block title %}Dashboard — Ali Feed Hub{% endblock %}
+{% block title %}{{ _('Dashboard') }} — Ali Feed Hub{% endblock %}
 {% block content %}
+{% set plan_name = subscription.get_plan_code()|capitalize if subscription else "Free" %}
+{% set plan_status = _(subscription.get_status()|capitalize) if subscription else _("Active") %}
 <section class="page-shell">
   <div class="page-heading">
-    <div><span class="eyebrow">WORKSPACE</span><h1>Chào {{ current_user.username }}</h1><p>Quản lý các server và nguồn tin RSS/Atom của bạn.</p></div>
-    <a class="button" href="{{ url_for('billing') }}">Xem gói dịch vụ <span aria-hidden="true">→</span></a>
+    <div><span class="eyebrow">{{ _('WORKSPACE') }}</span><h1>{{ _('Chào {name}', name=current_user.username) }}</h1><p>{{ _('Quản lý các server và nguồn tin RSS/Atom của bạn.') }}</p></div>
+    <a class="button" href="{{ url_for('billing') }}">{{ _('Xem gói dịch vụ') }} <span aria-hidden="true">→</span></a>
   </div>
   <div class="metric-grid">
-    <article class="metric-card"><span>SERVER CÓ QUYỀN QUẢN TRỊ</span><strong>{{ guilds|length }}</strong><small>Được xác thực từ Discord</small></article>
-    <article class="metric-card"><span>FEED ĐANG HOẠT ĐỘNG</span><strong>{{ feeds|length }}</strong><small>Được gửi qua bot</small></article>
-    <article class="metric-card"><span>GÓI HIỆN TẠI</span><strong>{{ subscription.get_plan_code()|capitalize if subscription else "Free" }}</strong><small>{{ subscription.get_status()|capitalize if subscription else "Active" }}</small></article>
+    <article class="metric-card"><span>{{ _('SERVER CÓ QUYỀN QUẢN TRỊ') }}</span><strong>{{ guilds|length }}</strong><small>{{ _('Được xác thực từ Discord') }}</small></article>
+    <article class="metric-card"><span>{{ _('FEED ĐANG HOẠT ĐỘNG') }}</span><strong>{{ feeds|length }}</strong><small>{{ _('Được gửi qua bot') }}</small></article>
+    <article class="metric-card"><span>{{ _('GÓI HIỆN TẠI') }}</span><strong>{{ plan_name }}</strong><small>{{ plan_status }}</small></article>
   </div>
 
   <div class="content-grid">
     <section class="panel">
-      <div class="panel-heading"><div><span class="eyebrow">SERVER CỦA BẠN</span><h2>Chọn nơi nhận tin</h2></div></div>
+      <div class="panel-heading"><div><span class="eyebrow">{{ _('SERVER CỦA BẠN') }}</span><h2>{{ _('Chọn nơi nhận tin') }}</h2></div></div>
       {% if guilds %}
         <div class="guild-list">
           {% for guild in guilds %}
             <div class="guild-row">
               <a class="guild-row-main" href="{{ url_for('guild_feeds', guild_id=guild.id) }}">
                 <span class="guild-avatar">{% if guild.icon %}<img src="https://cdn.discordapp.com/icons/{{ guild.id }}/{{ guild.icon }}.png?size=96" alt="">{% else %}{{ guild.name[:1]|upper }}{% endif %}</span>
-                <span class="guild-info"><b>{{ guild.name }}</b><small>Quản lý nguồn RSS/Atom</small></span>
+                <span class="guild-info"><b>{{ guild.name }}</b><small>{{ _('Quản lý nguồn RSS/Atom') }}</small></span>
                 {% if guild.bot_invited is sameas false %}
-                  <span class="guild-status guild-status-missing">Chưa mời bot</span>
+                  <span class="guild-status guild-status-missing">{{ _('Chưa mời bot') }}</span>
                 {% elif guild.bot_invited is sameas true %}
-                  <span class="guild-status guild-status-ready">Bot đã tham gia</span>
-                  <span class="button button-small guild-invite">Truy cập</span>
+                  <span class="guild-status guild-status-ready">{{ _('Bot đã tham gia') }}</span>
+                  <span class="button button-small guild-invite">{{ _('Truy cập') }}</span>
                 {% else %}
-                  <span class="guild-status guild-status-unknown">Không xác định</span>
+                  <span class="guild-status guild-status-unknown">{{ _('Không xác định') }}</span>
                 {% endif %}
               </a>
               {% if guild.bot_invited is sameas false %}
                 {% if guild.invite_url %}
-                  <a class="button button-small guild-invite" href="{{ guild.invite_url }}" target="_blank" rel="noopener noreferrer" aria-label="Mời bot vào {{ guild.name }}">Mời bot</a>
+                  <a class="button button-small guild-invite" href="{{ guild.invite_url }}" target="_blank" rel="noopener noreferrer" aria-label="{{ _('Mời bot vào {name}', name=guild.name) }}">{{ _('Mời bot') }}</a>
                 {% else %}
-                  <span class="guild-invite-error">Thiếu Client ID</span>
+                  <span class="guild-invite-error">{{ _('Thiếu Client ID') }}</span>
                 {% endif %}
               {% endif %}
             </div>
           {% endfor %}
         </div>
       {% else %}
-        <div class="empty-state"><span class="empty-icon">◎</span><h3>Chưa tìm thấy server phù hợp</h3><p>Tài khoản Discord cần quyền quản trị server. Hãy đảm bảo bot đã được thêm vào server để chọn channel.</p></div>
+        <div class="empty-state"><span class="empty-icon">◎</span><h3>{{ _('Chưa tìm thấy server phù hợp') }}</h3><p>{{ _('Tài khoản Discord cần quyền quản trị server. Hãy đảm bảo bot đã được thêm vào server để chọn channel.') }}</p></div>
       {% endif %}
     </section>
 
     <aside class="panel plan-panel">
-      <span class="eyebrow">GÓI DỊCH VỤ</span><h2>Gói {{ subscription.get_plan_code()|capitalize if subscription else "Free" }}</h2>
-      <p>Trạng thái: <span class="status-label">{{ subscription.get_status()|capitalize if subscription else "Active" }}</span></p>
+      <span class="eyebrow">{{ _('GÓI DỊCH VỤ') }}</span><h2>{{ _('Gói {name}', name=plan_name) }}</h2>
+      <p>{{ _('Trạng thái:') }} <span class="status-label">{{ plan_status }}</span></p>
       <div class="plan-divider"></div>
-      <p class="muted">Billing online chưa được bật. Bạn có thể gửi yêu cầu nâng cấp để được liên hệ khi gói Pro sẵn sàng.</p>
-      <a class="text-link" href="{{ url_for('billing') }}">Xem các gói <span aria-hidden="true">→</span></a>
+      <p class="muted">{{ _('Billing online chưa được bật. Bạn có thể gửi yêu cầu nâng cấp để được liên hệ khi gói Pro sẵn sàng.') }}</p>
+      <a class="text-link" href="{{ url_for('billing') }}">{{ _('Xem các gói') }} <span aria-hidden="true">→</span></a>
     </aside>
   </div>
 
   <section class="panel feed-panel">
-    <div class="panel-heading"><div><span class="eyebrow">ACTIVITY</span><h2>Feed đang hoạt động</h2></div><span class="count-pill">{{ feeds|length }} nguồn</span></div>
+    <div class="panel-heading"><div><span class="eyebrow">{{ _('ACTIVITY') }}</span><h2>{{ _('Feed đang hoạt động') }}</h2></div><span class="count-pill">{{ _('{count} nguồn', count=feeds|length) }}</span></div>
     {% if feeds %}
-      <div class="table-wrap"><table><thead><tr><th>Nguồn</th><th>Server / Channel</th><th>Ngày thêm</th><th>Trạng thái</th></tr></thead><tbody>
+      <div class="table-wrap"><table><thead><tr><th>{{ _('Nguồn') }}</th><th>{{ _('Server / Channel') }}</th><th>{{ _('Ngày thêm') }}</th><th>{{ _('Trạng thái') }}</th></tr></thead><tbody>
       {% for row in feeds %}
-        <tr><td>{% if row.feed_url %}<a class="feed-title" href="{{ row.feed_url }}" target="_blank" rel="noopener noreferrer">{{ row.feed.get_title_feed() }}</a>{% else %}<span class="feed-title">{{ row.feed.get_title_feed() }}</span>{% endif %}<small>{{ row.feed.get_link_feed() }}</small><a class="button button-small button-secondary detail-action" href="{{ row.detail_url }}">Chi tiết feed</a></td><td>{{ row.guild_name }}<small># {{ row.channel_name }}</small></td><td>{{ row.feed.get_created_time().strftime('%Y-%m-%d') if row.feed.get_created_time() else "—" }}</td><td><span class="active-pill">Đang chạy</span></td></tr>
+        <tr><td>{% if row.feed_url %}<a class="feed-title" href="{{ row.feed_url }}" target="_blank" rel="noopener noreferrer">{{ row.feed.get_title_feed() }}</a>{% else %}<span class="feed-title">{{ row.feed.get_title_feed() }}</span>{% endif %}<small>{{ row.feed.get_link_feed() }}</small><a class="button button-small button-secondary detail-action" href="{{ row.detail_url }}">{{ _('Chi tiết feed') }}</a></td><td>{{ row.guild_name }}<small># {{ row.channel_name }}</small></td><td>{{ row.feed.get_created_time().strftime('%Y-%m-%d') if row.feed.get_created_time() else "—" }}</td><td><span class="active-pill">{{ _('Đang chạy') }}</span></td></tr>
       {% endfor %}
       </tbody></table></div>
     {% else %}
-      <div class="empty-inline"><span>Chưa có feed nào được thiết lập.</span>{% if guilds %}<a href="{{ url_for('guild_feeds', guild_id=guilds[0].id) }}">Thêm feed đầu tiên →</a>{% endif %}</div>
+      <div class="empty-inline"><span>{{ _('Chưa có feed nào được thiết lập.') }}</span>{% if guilds %}<a href="{{ url_for('guild_feeds', guild_id=guilds[0].id) }}">{{ _('Thêm feed đầu tiên') }} →</a>{% endif %}</div>
     {% endif %}
   </section>
 
   <section class="panel feed-panel">
-    <div class="panel-heading"><div><span class="eyebrow">RECENT ACTIVITY</span><h2>Bài đăng mới gần đây</h2></div><span class="count-pill">{{ recent_entries|length }} bài</span></div>
+    <div class="panel-heading"><div><span class="eyebrow">{{ _('RECENT ACTIVITY') }}</span><h2>{{ _('Bài đăng mới gần đây') }}</h2></div><span class="count-pill">{{ _('{count} bài', count=recent_entries|length) }}</span></div>
     {% if recent_entries %}
       <div class="managed-feed-list">
         {% for row in recent_entries %}
           <article class="managed-feed">
             <div class="feed-badge">↗</div>
             <div class="managed-feed-info">
-              {% if row.entry_url %}<a class="feed-title" href="{{ row.entry_url }}" target="_blank" rel="noopener noreferrer">{{ row.entry.get_title_entry() or "Bài đăng mới" }}</a>{% else %}<span class="feed-title">{{ row.entry.get_title_entry() or "Bài đăng mới" }}</span>{% endif %}
-              <small># {{ row.channel_name }} · {{ row.entry.get_created_time().strftime('%Y-%m-%d %H:%M') if row.entry.get_created_time() else "Thời gian không xác định" }}</small>
+              {% if row.entry_url %}<a class="feed-title" href="{{ row.entry_url }}" target="_blank" rel="noopener noreferrer">{{ row.entry.get_title_entry() or _("Bài đăng mới") }}</a>{% else %}<span class="feed-title">{{ row.entry.get_title_entry() or _("Bài đăng mới") }}</span>{% endif %}
+              <small># {{ row.channel_name }} · {{ row.entry.get_created_time().strftime('%Y-%m-%d %H:%M') if row.entry.get_created_time() else _("Thời gian không xác định") }}</small>
               <span class="activity-description">{{ row.entry.get_description_entry()|truncate(180, true) }}</span>
             </div>
-            <a class="button button-small button-secondary detail-action" href="{{ row.detail_url }}">Chi tiết bài</a>
+            <a class="button button-small button-secondary detail-action" href="{{ row.detail_url }}">{{ _('Chi tiết bài') }}</a>
           </article>
         {% endfor %}
       </div>
     {% else %}
-      <div class="empty-inline">Các bài đăng mới sẽ xuất hiện tại đây sau khi bot nhận được dữ liệu từ feed.</div>
+      <div class="empty-inline">{{ _('Các bài đăng mới sẽ xuất hiện tại đây sau khi bot nhận được dữ liệu từ feed.') }}</div>
     {% endif %}
   </section>
 </section>

@@ -61,17 +61,20 @@ class StatsBLL(Singleton):
         }
 
     def _plan_distribution(self) -> dict:
+        # Vietnamese status notes double as translation keys in the template.
+        status_labels = {"active": "", "pending": "chờ duyệt"}
         totals = {}
         for plan_code, name, status, count in self.__dal.subscriptions_by_plan():
-            status_labels = {"pending": "chờ duyệt"}
-            label = name if status == "active" else f"{name} ({status_labels.get(status, status)})"
-            totals[label] = totals.get(label, 0) + count
+            key = (name, status_labels.get(status, status))
+            totals[key] = totals.get(key, 0) + count
         total = sum(totals.values())
         slices, start = [], 0.0
-        for index, (label, count) in enumerate(sorted(totals.items(), key=lambda i: -i[1])):
+        for index, ((name, note), count) in enumerate(sorted(totals.items(), key=lambda i: -i[1])):
             share = count * 100 / total if total else 0
             slices.append({
-                "label": label,
+                "label": f"{name} ({note})" if note else name,
+                "name": name,
+                "status": note,
                 "value": count,
                 "percent": round(share, 1),
                 "color": CHART_COLORS[index % len(CHART_COLORS)],
