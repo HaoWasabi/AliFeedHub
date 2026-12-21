@@ -3,7 +3,8 @@
     <div class="bar-col" title="{{ point.label }}: {{ point.value }}">
       <span class="bar-value">{{ point.value if point.value else '' }}</span>
       <span class="bar" style="height: {{ point.percent }}%; background: {{ bar_color }};"></span>
-      <span class="bar-label">{{ point.label if loop.index0 % 2 == 0 or loop.last else '' }}</span>
+      {# Label every other day counting back from today so the last two never collide. #}
+      <span class="bar-label">{{ point.label if (loop.length - loop.index) % 2 == 0 else '' }}</span>
     </div>
   {% endfor %}
 </div>

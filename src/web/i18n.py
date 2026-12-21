@@ -26,9 +26,12 @@ _TRANSLATIONS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tr
 
 @lru_cache(maxsize=None)
 def load_catalog(lang: str) -> dict:
-    if lang == DEFAULT_LANGUAGE or lang not in LANGUAGES:
+    if lang not in LANGUAGES:
         return {}
     path = os.path.join(_TRANSLATIONS_DIR, f"{lang}.json")
+    if lang == DEFAULT_LANGUAGE and not os.path.exists(path):
+        # Vietnamese keys are the source text; vi.json only holds data values.
+        return {}
     try:
         with open(path, encoding="utf-8") as handle:
             data = json.load(handle)

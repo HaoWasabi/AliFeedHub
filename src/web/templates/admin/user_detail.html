@@ -10,7 +10,7 @@
     <div class="detail-heading-actions">
       {% if user.get_avatar_url() %}<img class="detail-feed-logo" src="{{ user.get_avatar_url() }}" alt="">{% endif %}
       {% if user.is_active() %}<span class="active-pill">{{ _('Hoạt động') }}</span>{% else %}<span class="status-label">{{ _('Đã khóa') }}</span>{% endif %}
-      <form method="post" action="{{ url_for('admin_user_toggle', discord_id=user.get_discord_id()) }}">
+      <form method="post" action="{{ url_for('admin_user_toggle', discord_id=user.get_discord_id()) }}"{% if user.is_active() %} data-confirm="{{ _('Khóa user này? User sẽ bị đăng xuất và không thể đăng nhập cho đến khi được mở khóa.') }}"{% endif %}>
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <button class="button button-small" type="submit">{{ _('Khóa user') if user.is_active() else _('Mở khóa user') }}</button>
       </form>

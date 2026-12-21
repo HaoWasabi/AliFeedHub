@@ -12,15 +12,16 @@
   {% with placeholder=_("Tìm theo mã hoặc tên gói") %}{% include "admin/_search.html" %}{% endwith %}
   <div class="panel table-wrap detail-panel">
     {% if not plans %}<div class="empty-state"><h3>{{ _('Không có gói phù hợp') }}</h3></div>{% endif %}
-    <table>
+    {% if plans %}
+    <table class="responsive-table">
       <thead><tr><th>{{ _('Gói') }}</th><th>{{ _('Giá') }}</th><th>{{ _('Thời hạn') }}</th><th>{{ _('Trạng thái') }}</th><th></th></tr></thead>
       <tbody>
       {% for plan in plans %}
         <tr>
-          <td><span class="feed-title">{{ plan.name }}</span><small>{{ plan.plan_code }}</small></td>
-          <td>{{ _('{amount} đ', amount='{:,.0f}'.format(plan.price)) }}</td>
-          <td>{{ _('{count} ngày', count=plan.duration_days) if plan.duration_days else '—' }}</td>
-          <td>{% if plan.is_active == 1 %}<span class="active-pill">{{ _('Đang hiện') }}</span>{% else %}<span class="status-label">{{ _('Đã ẩn') }}</span>{% endif %}</td>
+          <td class="cell-primary"><span class="feed-title">{{ plan.name }}</span><small>{{ plan.plan_code }}</small></td>
+          <td data-label="{{ _('Giá') }}">{{ _('{amount} đ', amount='{:,.0f}'.format(plan.price)) }}</td>
+          <td data-label="{{ _('Thời hạn') }}">{{ _('{count} ngày', count=plan.duration_days) if plan.duration_days else '—' }}</td>
+          <td data-label="{{ _('Trạng thái') }}">{% if plan.is_active == 1 %}<span class="active-pill">{{ _('Đang hiện') }}</span>{% else %}<span class="status-label">{{ _('Đã ẩn') }}</span>{% endif %}</td>
           <td class="admin-actions">
             <a class="button button-small button-secondary" href="{{ url_for('admin_plan_detail', plan_code=plan.plan_code) }}">{{ _('Xem chi tiết') }}</a>
             <form method="post" action="{{ url_for('admin_plan_toggle', plan_code=plan.plan_code) }}" class="inline-form">
@@ -32,6 +33,7 @@
       {% endfor %}
       </tbody>
     </table>
+    {% endif %}
   </div>
 </section>
 {% endblock %}

@@ -168,3 +168,6 @@ cython_debug/
 
 db.sqlite3
 configs/serviceAccount.json
+
+# UI audit screenshots (tests/ui_audit.py)
+.ui_audit/

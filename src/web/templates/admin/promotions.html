@@ -12,16 +12,16 @@
   {% with placeholder=_("Tìm theo mã hoặc tên khuyến mãi") %}{% include "admin/_search.html" %}{% endwith %}
   <div class="panel table-wrap detail-panel">
     {% if promotions %}
-    <table>
+    <table class="responsive-table">
       <thead><tr><th>{{ _('Khuyến mãi') }}</th><th>{{ _('Giảm') }}</th><th>{{ _('Thời gian') }}</th><th>{{ _('Hiệu lực') }}</th><th>{{ _('Trạng thái') }}</th><th></th></tr></thead>
       <tbody>
       {% for promo in promotions %}
         <tr>
-          <td><span class="feed-title">{{ promo.name }}</span><small>{{ promo.code }}</small></td>
-          <td>{{ promo.discount_percent }}%</td>
-          <td>{{ promo.start_date or '…' }} → {{ promo.end_date or '…' }}</td>
-          <td>{% include "admin/_promo_period.html" %}</td>
-          <td>{% if promo.is_active == 1 %}<span class="active-pill">{{ _('Đang hiện') }}</span>{% else %}<span class="status-label">{{ _('Đã ẩn') }}</span>{% endif %}</td>
+          <td class="cell-primary"><span class="feed-title">{{ promo.name }}</span><small>{{ promo.code }}</small></td>
+          <td data-label="{{ _('Giảm') }}">{{ promo.discount_percent }}%</td>
+          <td data-label="{{ _('Thời gian') }}">{{ promo.start_date or '…' }} → {{ promo.end_date or '…' }}</td>
+          <td data-label="{{ _('Hiệu lực') }}">{% include "admin/_promo_period.html" %}</td>
+          <td data-label="{{ _('Trạng thái') }}">{% if promo.is_active == 1 %}<span class="active-pill">{{ _('Đang hiện') }}</span>{% else %}<span class="status-label">{{ _('Đã ẩn') }}</span>{% endif %}</td>
           <td class="admin-actions">
             <a class="button button-small button-secondary" href="{{ url_for('admin_promotion_detail', code=promo.code) }}">{{ _('Xem chi tiết') }}</a>
             <form method="post" action="{{ url_for('admin_promotion_toggle', code=promo.code) }}" class="inline-form">

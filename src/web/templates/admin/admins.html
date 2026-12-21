@@ -12,11 +12,11 @@
   {% with placeholder=_("Tìm theo tên đăng nhập") %}{% include "admin/_search.html" %}{% endwith %}
   <div class="panel table-wrap">
     {% if admins %}
-    <table>
+    <table class="responsive-table">
       <thead><tr><th>{{ _('Tên đăng nhập') }}</th><th>{{ _('Ngày tạo') }}</th></tr></thead>
       <tbody>
       {% for admin in admins %}
-        <tr><td><span class="feed-title">{{ admin.username }}</span>{% if admin.username == current_admin %} <span class="active-pill">{{ _('Bạn') }}</span>{% endif %}</td><td>{{ admin.created_time or '—' }}</td></tr>
+        <tr><td class="cell-primary"><span class="feed-title">{{ admin.username }}</span>{% if admin.username == current_admin %} <span class="active-pill">{{ _('Bạn') }}</span>{% endif %}</td><td data-label="{{ _('Ngày tạo') }}">{{ admin.created_time or '—' }}</td></tr>
       {% endfor %}
       </tbody>
     </table>

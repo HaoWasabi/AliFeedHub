@@ -60,9 +60,9 @@
   <section class="panel feed-panel">
     <div class="panel-heading"><div><span class="eyebrow">{{ _('ACTIVITY') }}</span><h2>{{ _('Feed đang hoạt động') }}</h2></div><span class="count-pill">{{ _('{count} nguồn', count=feeds|length) }}</span></div>
     {% if feeds %}
-      <div class="table-wrap"><table><thead><tr><th>{{ _('Nguồn') }}</th><th>{{ _('Server / Channel') }}</th><th>{{ _('Ngày thêm') }}</th><th>{{ _('Trạng thái') }}</th></tr></thead><tbody>
+      <div class="table-wrap"><table class="responsive-table"><thead><tr><th>{{ _('Nguồn') }}</th><th>{{ _('Server / Channel') }}</th><th>{{ _('Ngày thêm') }}</th><th>{{ _('Trạng thái') }}</th></tr></thead><tbody>
       {% for row in feeds %}
-        <tr><td>{% if row.feed_url %}<a class="feed-title" href="{{ row.feed_url }}" target="_blank" rel="noopener noreferrer">{{ row.feed.get_title_feed() }}</a>{% else %}<span class="feed-title">{{ row.feed.get_title_feed() }}</span>{% endif %}<small>{{ row.feed.get_link_feed() }}</small><a class="button button-small button-secondary detail-action" href="{{ row.detail_url }}">{{ _('Chi tiết feed') }}</a></td><td>{{ row.guild_name }}<small># {{ row.channel_name }}</small></td><td>{{ row.feed.get_created_time().strftime('%Y-%m-%d') if row.feed.get_created_time() else "—" }}</td><td><span class="active-pill">{{ _('Đang chạy') }}</span></td></tr>
+        <tr><td class="cell-primary">{% if row.feed_url %}<a class="feed-title" href="{{ row.feed_url }}" target="_blank" rel="noopener noreferrer">{{ row.feed.get_title_feed() }}</a>{% else %}<span class="feed-title">{{ row.feed.get_title_feed() }}</span>{% endif %}<small>{{ row.feed.get_link_feed() }}</small><a class="button button-small button-secondary detail-action" href="{{ row.detail_url }}">{{ _('Chi tiết feed') }}</a></td><td data-label="{{ _('Server / Channel') }}"><span>{{ row.guild_name }}<small># {{ row.channel_name }}</small></span></td><td data-label="{{ _('Ngày thêm') }}">{{ row.feed.get_created_time().strftime('%Y-%m-%d') if row.feed.get_created_time() else "—" }}</td><td data-label="{{ _('Trạng thái') }}"><span class="active-pill">{{ _('Đang chạy') }}</span></td></tr>
       {% endfor %}
       </tbody></table></div>
     {% else %}

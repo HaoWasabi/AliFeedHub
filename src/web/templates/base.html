@@ -5,17 +5,24 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#101523">
   <title>{% block title %}Ali Feed Hub{% endblock %}</title>
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='site.css') }}">
 </head>
 <body>
+  {% macro nav_link(target, label, prefixes) -%}
+    {%- set endpoint = request.endpoint or '' -%}
+    {%- set active = endpoint == target or endpoint.startswith(prefixes) -%}
+    <a href="{{ url_for(target) }}"{% if active %} class="active" aria-current="page"{% endif %}>{{ label }}</a>
+  {%- endmacro %}
   <header class="topbar">
-    <a class="brand" href="{{ url_for('index') }}"><span class="brand-mark">A</span><span>Ali<span class="brand-light">Feed Hub</span></span></a>
-    <nav class="nav-links">
+    <a class="brand" href="{{ url_for('admin_home') if current_admin else url_for('index') }}"><span class="brand-mark">A</span><span>Ali<span class="brand-light">Feed Hub</span></span></a>
+    <div class="topbar-actions">
+    <nav class="nav-links" id="site-nav" aria-label="{{ _('Điều hướng chính') }}">
       {% if current_admin %}
-        <a href="{{ url_for('admin_users') }}">{{ _('Quản lý User') }}</a>
-        <a href="{{ url_for('admin_plans') }}">{{ _('Quản lý Gói') }}</a>
-        <a href="{{ url_for('admin_promotions') }}">{{ _('Quản lý Khuyến mãi') }}</a>
-        <a href="{{ url_for('admin_admins') }}">{{ _('Quản lý Admin') }}</a>
+        {{ nav_link('admin_users', _('Quản lý User'), ('admin_user',)) }}
+        {{ nav_link('admin_plans', _('Quản lý Gói'), ('admin_plan',)) }}
+        {{ nav_link('admin_promotions', _('Quản lý Khuyến mãi'), ('admin_promotion',)) }}
+        {{ nav_link('admin_admins', _('Quản lý Admin'), ('admin_admin',)) }}
         <details class="user-menu">
           <summary class="nav-user">{{ current_admin }} <span aria-hidden="true">▾</span></summary>
           <div class="user-menu-list">
@@ -27,8 +34,8 @@
           </div>
         </details>
       {% elif current_user %}
-        <a href="{{ url_for('dashboard') }}">{{ _('Dashboard') }}</a>
-        <a href="{{ url_for('billing') }}">{{ _('Gói dịch vụ') }}</a>
+        {{ nav_link('dashboard', _('Dashboard'), ('guild_feeds', 'feed_detail', 'entry_detail')) }}
+        {{ nav_link('billing', _('Gói dịch vụ'), ('billing',)) }}
         <span class="nav-user">
           {% if current_user.avatar_url %}<img src="{{ current_user.avatar_url }}" alt="">{% endif %}
           {{ current_user.username }}
@@ -42,12 +49,17 @@
         <a href="{{ url_for('index') }}#how-it-works">{{ _('Cách hoạt động') }}</a>
         <a class="button button-small" href="{{ url_for('login') }}">{{ _('Đăng nhập Discord') }}</a>
       {% endif %}
-      <div class="lang-switch" role="group" aria-label="{{ _('Ngôn ngữ') }}">
-        {% for code, info in languages.items() %}
-          <a href="{{ url_for('set_language', code=code, next=lang_next) }}" lang="{{ info[2] }}" title="{{ info[1] }}"{% if code == current_lang %} class="active" aria-current="true"{% endif %}>{{ info[0] }}</a>
-        {% endfor %}
-      </div>
     </nav>
+    <div class="lang-switch" role="group" aria-label="{{ _('Ngôn ngữ') }}">
+      {% for code, info in languages.items() %}
+        <a href="{{ url_for('set_language', code=code, next=lang_next) }}" lang="{{ info[2] }}" title="{{ info[1] }}"{% if code == current_lang %} class="active" aria-current="true"{% endif %}>{{ info[0] }}</a>
+      {% endfor %}
+    </div>
+    <button class="nav-toggle" type="button" aria-controls="site-nav" aria-expanded="false"
+            aria-label="{{ _('Mở menu') }}" data-label-open="{{ _('Mở menu') }}" data-label-close="{{ _('Đóng menu') }}">
+      <span></span><span></span><span></span>
+    </button>
+    </div>
   </header>
 
   <main>
@@ -72,11 +84,33 @@
     {% if not current_admin %}<a href="{{ url_for('admin_login') }}">{{ _('Quản trị') }}</a>{% endif %}
   </footer>
   <script>
-    document.addEventListener("click", function (event) {
-      document.querySelectorAll("details.user-menu[open]").forEach(function (menu) {
-        if (!menu.contains(event.target)) { menu.removeAttribute("open"); }
+    (function () {
+      const topbar = document.querySelector(".topbar");
+      const toggle = document.querySelector(".nav-toggle");
+      const setOpen = function (open) {
+        topbar.classList.toggle("nav-open", open);
+        toggle.setAttribute("aria-expanded", String(open));
+        toggle.setAttribute("aria-label", open ? toggle.dataset.labelClose : toggle.dataset.labelOpen);
+      };
+      toggle.addEventListener("click", function () {
+        setOpen(!topbar.classList.contains("nav-open"));
       });
-    });
+      document.querySelectorAll("#site-nav a").forEach(function (link) {
+        link.addEventListener("click", function () { setOpen(false); });
+      });
+      document.addEventListener("keydown", function (event) {
+        if (event.key === "Escape" && topbar.classList.contains("nav-open")) {
+          setOpen(false);
+          toggle.focus();
+        }
+      });
+      document.addEventListener("click", function (event) {
+        if (!topbar.contains(event.target)) { setOpen(false); }
+        document.querySelectorAll("details.user-menu[open]").forEach(function (menu) {
+          if (!menu.contains(event.target)) { menu.removeAttribute("open"); }
+        });
+      });
+    })();
     document.querySelectorAll("form[data-confirm]").forEach(function (form) {
       form.addEventListener("submit", function (event) {
         if (!window.confirm(form.dataset.confirm)) { event.preventDefault(); }

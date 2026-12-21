@@ -3,11 +3,11 @@
 {% block content %}
 <section class="page-shell">
   <div class="page-heading"><div><span class="eyebrow">ADMIN</span><h1>{{ _('Trang quản trị') }}</h1><p>{{ _('Chọn mục cần quản lý.') }}</p></div></div>
-  <div class="metric-grid">
-    <a class="metric-card" href="{{ url_for('admin_users') }}"><span>{{ _('USER') }}</span><strong>{{ _('Quản lý User') }}</strong><small>{{ _('Xem, khóa và mở khóa tài khoản') }}</small></a>
-    <a class="metric-card" href="{{ url_for('admin_plans') }}"><span>{{ _('GÓI') }}</span><strong>{{ _('Quản lý Gói') }}</strong><small>{{ _('Tạo, chỉnh sửa, ẩn/hiện gói') }}</small></a>
-    <a class="metric-card" href="{{ url_for('admin_admins') }}"><span>ADMIN</span><strong>{{ _('Quản lý Admin') }}</strong><small>{{ _('Danh sách và tạo tài khoản admin') }}</small></a>
-    <a class="metric-card" href="{{ url_for('admin_promotions') }}"><span>{{ _('KHUYẾN MÃI') }}</span><strong>{{ _('Quản lý Khuyến mãi') }}</strong><small>{{ _('Tạo, chỉnh sửa, ẩn/hiện khuyến mãi') }}</small></a>
+  <div class="admin-nav-grid">
+    <a class="metric-card nav-card" href="{{ url_for('admin_users') }}"><span>{{ _('USER') }}</span><strong>{{ _('Quản lý User') }} <i aria-hidden="true">→</i></strong><small>{{ _('Xem, khóa và mở khóa tài khoản') }}</small></a>
+    <a class="metric-card nav-card" href="{{ url_for('admin_plans') }}"><span>{{ _('GÓI') }}</span><strong>{{ _('Quản lý Gói') }} <i aria-hidden="true">→</i></strong><small>{{ _('Tạo, chỉnh sửa, ẩn/hiện gói') }}</small></a>
+    <a class="metric-card nav-card" href="{{ url_for('admin_promotions') }}"><span>{{ _('KHUYẾN MÃI') }}</span><strong>{{ _('Quản lý Khuyến mãi') }} <i aria-hidden="true">→</i></strong><small>{{ _('Tạo, chỉnh sửa, ẩn/hiện khuyến mãi') }}</small></a>
+    <a class="metric-card nav-card" href="{{ url_for('admin_admins') }}"><span>ADMIN</span><strong>{{ _('Quản lý Admin') }} <i aria-hidden="true">→</i></strong><small>{{ _('Danh sách và tạo tài khoản admin') }}</small></a>
   </div>
 
   {% set t = stats.totals %}
