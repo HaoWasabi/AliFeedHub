@@ -220,6 +220,9 @@ def inject_template_data():
         "languages": LANGUAGES,
         "lang_next": _current_relative_url(),
         "format_interval": _format_interval,
+        # Promotion management is temporarily hidden from the admin UI.
+        # Set PROMOTIONS_UI_ENABLED=1 to show it again; routes and data are kept.
+        "promotions_enabled": os.getenv("PROMOTIONS_UI_ENABLED", "0") == "1",
     }
 
 
@@ -925,15 +928,34 @@ def billing():
     subscription_bll.ensure_free_plan(discord_id)
     if request.method == "POST":
         _validate_csrf()
-        if request.form.get("plan_code") != "pro":
-            abort(400, description=_t("Gói đăng ký không hợp lệ."))
-        if not _plan_available("pro"):
-            flash(_t("Gói Pro hiện không mở đăng ký."), "warning")
+        current = subscription_bll.get_subscription(discord_id)
+        if request.form.get("action") == "cancel":
+            # The user withdraws their pending request and keeps the plan in effect.
+            if current and current.get_status() == "pending" and subscription_bll.resolve_request(
+                discord_id, approve=False
+            ):
+                flash(_t("Đã hủy yêu cầu đăng ký gói."), "success")
+            else:
+                flash(_t("Không có yêu cầu nào đang chờ xử lý."), "warning")
             return redirect(url_for("billing"))
-        if subscription_bll.request_pro_plan(discord_id):
-            flash(_t("Đã ghi nhận yêu cầu gói Pro. Thanh toán trực tuyến chưa được bật."), "success")
+        plan_code = request.form.get("plan_code", "").strip().lower()
+        plan = PlanBLL().get_plan(plan_code) if plan_code else None
+        if not plan or plan.plan_code == "free":
+            abort(400, description=_t("Gói đăng ký không hợp lệ."))
+        if plan.is_active != 1:
+            flash(_t("Gói {plan} hiện không mở đăng ký.", plan=plan.name), "warning")
+            return redirect(url_for("billing"))
+        if QuotaBLL().effective_plan(discord_id).plan_code == plan.plan_code:
+            # Also covers a pending user re-requesting the plan they still use.
+            flash(_t("Bạn đang dùng gói {plan}.", plan=plan.name), "warning")
+            return redirect(url_for("billing"))
+        if current and current.get_status() == "pending" and current.get_plan_code() == plan.plan_code:
+            flash(_t("Yêu cầu gói {plan} đang chờ xử lý.", plan=plan.name), "warning")
+            return redirect(url_for("billing"))
+        if subscription_bll.request_plan(discord_id, plan.plan_code):
+            flash(_t("Đã ghi nhận yêu cầu gói {plan}. Thanh toán trực tuyến chưa được bật.", plan=plan.name), "success")
         else:
-            flash(_t("Yêu cầu Pro đang chờ xử lý hoặc gói đã được kích hoạt."), "warning")
+            flash(_t("Không thể lưu yêu cầu đăng ký gói."), "error")
         return redirect(url_for("billing"))
     plans = [plan for plan in PlanBLL().get_all_plans() if plan.is_active == 1]
     subscription = subscription_bll.get_subscription(discord_id)
@@ -941,6 +963,13 @@ def billing():
     # A user keeps seeing their own plan even if an admin has hidden it.
     if not any(plan.plan_code == usage.plan.plan_code for plan in plans):
         plans.insert(0, usage.plan)
+    # ...and the plan they are waiting for, so the pending status and cancel button stay visible.
+    if subscription and subscription.get_status() == "pending" and not any(
+        plan.plan_code == subscription.get_plan_code() for plan in plans
+    ):
+        requested = PlanBLL().get_plan(subscription.get_plan_code())
+        if requested:
+            plans.append(requested)
     return render_template(
         "billing.html",
         subscription=subscription,
@@ -1150,11 +1179,25 @@ def admin_users():
     if redirect_response:
         return redirect_response
     query = request.args.get("q", "").strip()
+    pending_only = request.args.get("status") == "pending"
+    subscriptions = SubscriptionBLL().get_all_subscriptions()
     users = [
         user for user in UserBLL().get_all_users()
         if _matches(query, user.get_discord_id(), user.get_username(), user.get_global_name())
+        and (not pending_only or (
+            user.get_discord_id() in subscriptions
+            and subscriptions[user.get_discord_id()].get_status() == "pending"
+        ))
     ]
-    return render_template("admin/users.html", users=users, q=query)
+    pending_count = sum(1 for sub in subscriptions.values() if sub.get_status() == "pending")
+    return render_template(
+        "admin/users.html", users=users, q=query, subscriptions=subscriptions,
+        plan_names=_plan_names(), pending_only=pending_only, pending_count=pending_count,
+    )
+
+
+def _plan_names() -> dict:
+    return {plan.plan_code: plan.name for plan in PlanBLL().get_all_plans()}
 
 
 @app.route("/admin/users/<discord_id>")
@@ -1169,6 +1212,8 @@ def admin_user_detail(discord_id: str):
         "admin/user_detail.html",
         user=user,
         subscription=SubscriptionBLL().get_subscription(discord_id),
+        effective_plan=QuotaBLL().effective_plan(discord_id),
+        plan_names=_plan_names(),
         logins=UserBLL().get_login_history(discord_id),
     )
 
@@ -1211,9 +1256,10 @@ def admin_user_subscription(discord_id: str):
         abort(404)
     action = request.form.get("action")
     if action == "approve" and subscription.get_status() == "pending":
-        ok = SubscriptionBLL().set_status(discord_id, subscription.get_plan_code(), "active")
+        ok = SubscriptionBLL().resolve_request(discord_id, approve=True)
     elif action == "reject" and subscription.get_status() == "pending":
-        ok = SubscriptionBLL().set_status(discord_id, "free", "active")
+        # Rejecting restores the plan the user had before the request.
+        ok = SubscriptionBLL().resolve_request(discord_id, approve=False)
     elif action == "downgrade":
         ok = SubscriptionBLL().set_status(discord_id, "free", "active")
     else:

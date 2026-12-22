@@ -1,4 +1,5 @@
 <form method="get" class="admin-search" role="search">
+  {% if pending_only %}<input type="hidden" name="status" value="pending">{% endif %}
   <input type="search" name="q" value="{{ q }}" placeholder="{{ placeholder }}" maxlength="100" aria-label="{{ _('Tìm kiếm') }}">
   <button class="button button-small" type="submit">{{ _('Tìm kiếm') }}</button>
   {% if q %}<a class="button button-small button-secondary" href="{{ request.path }}">{{ _('Xóa lọc') }}</a>{% endif %}

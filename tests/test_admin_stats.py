@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from datetime import date
 from pathlib import Path
+from unittest.mock import patch
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
@@ -85,6 +86,10 @@ class AdminStatsTests(unittest.TestCase):
         self.assertIn("THỐNG KÊ", html)
         self.assertIn('class="bar-chart"', html)
         self.assertIn("conic-gradient(", html)
+        # Promotion chart is hidden while PROMOTIONS_UI_ENABLED is off.
+        self.assertNotIn('class="hbar-list"', html)
+        with patch.dict(os.environ, {"PROMOTIONS_UI_ENABLED": "1"}):
+            html = client.get("/admin").get_data(as_text=True)
         self.assertIn('class="hbar-list"', html)
 
     def test_stats_require_admin(self):

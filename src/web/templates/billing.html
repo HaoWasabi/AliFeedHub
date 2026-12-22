@@ -26,24 +26,29 @@
         <li>{{ _('Cập nhật tin mới mỗi feed: {interval}', interval=format_interval(plan.update_interval_seconds)) }}</li>
       </ul>
       {% if plan.update_interval_seconds %}<p class="muted">{{ _('Chu kỳ tính từ lúc bot gửi tin đầu tiên của feed.') }}</p>{% endif %}
-      {% if is_current and subscription.get_status() == 'active' %}
+      {% if is_current %}
         <span class="current-plan">{{ _('Gói hiện tại') }}</span>
-      {% elif plan.plan_code == 'free' %}
-        <span class="status-label">{{ _('Đã chọn trước đó') }}</span>
-      {% elif plan.plan_code == 'pro' and subscription.get_plan_code() == 'pro' and subscription.get_status() == 'pending' %}
+      {% elif subscription and subscription.get_status() == 'pending' and subscription.get_plan_code() == plan.plan_code %}
         <span class="status-label">{{ _('Yêu cầu đang chờ xử lý') }}</span>
-      {% elif plan.plan_code == 'pro' %}
+        <form method="post" class="plan-cancel-form" data-confirm="{{ _('Hủy yêu cầu đăng ký gói {plan}?', plan=plan.name) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="action" value="cancel">
+          <button class="button button-small button-secondary" type="submit">{{ _('Hủy yêu cầu') }}</button>
+        </form>
+      {% elif plan.plan_code == 'free' %}
+        <span class="status-label">{{ _('Gói mặc định') }}</span>
+      {% elif plan.is_active != 1 %}
+        <span class="status-label">{{ _('Tạm ngừng đăng ký') }}</span>
+      {% else %}
         <form method="post">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          <input type="hidden" name="plan_code" value="pro">
-          <button class="button button-full" type="submit">{{ _('Gửi yêu cầu nâng cấp') }}</button>
+          <input type="hidden" name="plan_code" value="{{ plan.plan_code }}">
+          <button class="button button-full" type="submit">{{ _('Đăng ký') }}</button>
         </form>
-      {% else %}
-        <span class="status-label">{{ _('Tạm ngừng đăng ký') }}</span>
       {% endif %}
     </article>
     {% endfor %}
   </div>
-  <p class="billing-note">{{ _('Chưa có khoản thanh toán nào được thực hiện. Yêu cầu Pro chỉ được lưu ở trạng thái chờ xử lý.') }}</p>
+  <p class="billing-note">{{ _('Chưa có khoản thanh toán nào được thực hiện. Yêu cầu đăng ký gói được lưu ở trạng thái chờ admin duyệt; trong lúc chờ, bạn vẫn dùng gói hiện tại.') }}</p>
 </section>
 {% endblock %}

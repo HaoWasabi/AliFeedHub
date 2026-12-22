@@ -15,13 +15,14 @@
     <a href="{{ url_for(target) }}"{% if active %} class="active" aria-current="page"{% endif %}>{{ label }}</a>
   {%- endmacro %}
   <header class="topbar">
-    <a class="brand" href="{{ url_for('admin_home') if current_admin else url_for('index') }}"><span class="brand-mark">A</span><span>Ali<span class="brand-light">Feed Hub</span></span></a>
+    {%- set on_admin_page = (request.endpoint or '').startswith('admin') -%}
+    <a class="brand" href="{{ url_for('admin_home') if on_admin_page or current_admin else (url_for('dashboard') if current_user else url_for('index')) }}"><span class="brand-mark">A</span><span>Ali<span class="brand-light">Feed Hub</span></span></a>
     <div class="topbar-actions">
     <nav class="nav-links" id="site-nav" aria-label="{{ _('Điều hướng chính') }}">
       {% if current_admin %}
         {{ nav_link('admin_users', _('Quản lý User'), ('admin_user',)) }}
         {{ nav_link('admin_plans', _('Quản lý Gói'), ('admin_plan',)) }}
-        {{ nav_link('admin_promotions', _('Quản lý Khuyến mãi'), ('admin_promotion',)) }}
+        {% if promotions_enabled %}{{ nav_link('admin_promotions', _('Quản lý Khuyến mãi'), ('admin_promotion',)) }}{% endif %}
         {{ nav_link('admin_admins', _('Quản lý Admin'), ('admin_admin',)) }}
         <details class="user-menu">
           <summary class="nav-user">{{ current_admin }} <span aria-hidden="true">▾</span></summary>

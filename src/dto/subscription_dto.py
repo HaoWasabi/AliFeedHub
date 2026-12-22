@@ -9,11 +9,17 @@ class SubscriptionDTO:
         plan_code: str = "free",
         status: str = "active",
         created_time: Optional[datetime] = None,
+        previous_plan_code: Optional[str] = None,
     ):
         self.__discord_id = discord_id
         self.__plan_code = plan_code
         self.__status = status
         self.__created_time = created_time
+        self.__previous_plan_code = previous_plan_code
+
+    def get_previous_plan_code(self) -> Optional[str]:
+        """Plan still in effect while a request (status 'pending') is waiting."""
+        return self.__previous_plan_code
 
     def get_discord_id(self) -> str:
         return self.__discord_id

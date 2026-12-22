@@ -408,8 +408,17 @@ details.user-menu summary::-webkit-details-marker { display: none; }
   .lang-switch a { min-height: 36px; padding: 0 10px; }
 }
 
+.plan-cancel-form { margin-top: 8px; }
+.admin-filter-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+
+/* Three navigation cards when promotion management is hidden. */
+.admin-nav-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+/* An odd last chart (e.g. promotion chart hidden) spans the full row. */
+.chart-grid > .panel:last-child:nth-child(odd) { grid-column: 1 / -1; }
+
 @media (max-width: 860px) {
   .admin-nav-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .admin-nav-grid-3 > :last-child:nth-child(odd) { grid-column: 1 / -1; }
 }
 @media (max-width: 820px) {
   .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

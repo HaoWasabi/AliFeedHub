@@ -44,10 +44,15 @@ class QuotaBLL(Singleton):
         plan_bll = PlanBLL()
         if discord_id:
             subscription = SubscriptionBLL().get_subscription(discord_id)
+            code = None
             if subscription and subscription.get_status() == "active":
-                plan = plan_bll.get_plan(subscription.get_plan_code())
-                if plan:
-                    return plan
+                code = subscription.get_plan_code()
+            elif subscription and subscription.get_status() == "pending":
+                # Keep the plan the user had before the request.
+                code = subscription.get_previous_plan_code()
+            plan = plan_bll.get_plan(code) if code else None
+            if plan:
+                return plan
         return plan_bll.get_plan("free") or FALLBACK_FREE_PLAN
 
     def usage(self, discord_id: str) -> UsageSummary:
