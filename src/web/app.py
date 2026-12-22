@@ -32,6 +32,7 @@ from bll.channel_bll import ChannelBLL
 from bll.entry_bll import EntryBLL
 from bll.feed_bll import FeedBLL
 from bll.plan_bll import PlanBLL
+from bll.quota_bll import QuotaBLL
 from bll.promotion_bll import PromotionBLL
 from bll.server_bll import ServerBLL
 from bll.stats_bll import StatsBLL
@@ -218,7 +219,19 @@ def inject_template_data():
         "html_lang": LANGUAGES[lang][2],
         "languages": LANGUAGES,
         "lang_next": _current_relative_url(),
+        "format_interval": _format_interval,
     }
+
+
+def _format_interval(seconds: int) -> str:
+    seconds = int(seconds or 0)
+    if seconds <= 0:
+        return _t("Mỗi phút")
+    if seconds % 86400 == 0:
+        return _t("{count} ngày", count=seconds // 86400)
+    if seconds % 3600 == 0:
+        return _t("{count} giờ", count=seconds // 3600)
+    return _t("{count} phút", count=max(1, seconds // 60))
 
 
 def _current_relative_url() -> str:
@@ -758,6 +771,15 @@ def guild_feeds(guild_id: str):
             source_url = _validate_feed_url(request.form.get("feed_url", ""))
             feed_dto, resolved_url = _resolve_feed(source_url)
             _ensure_active_server_channel(guild, selected_channel)
+            denial = QuotaBLL().check_can_add_feed(
+                session["user"]["discord_id"], guild_id
+            )
+            if denial:
+                noun = _t("server") if denial.kind == "servers" else _t("feed")
+                raise ValueError(_t(
+                    "Gói {plan} chỉ cho phép tối đa {limit} {noun}. Hãy nâng cấp gói hoặc xóa bớt trước khi thêm.",
+                    plan=denial.plan_name, limit=denial.limit, noun=noun,
+                ))
             feed_dto.set_channel_id(channel_id)
             result = FeedBLL().insert_feed(feed_dto)
             if result:
@@ -913,9 +935,17 @@ def billing():
         else:
             flash(_t("Yêu cầu Pro đang chờ xử lý hoặc gói đã được kích hoạt."), "warning")
         return redirect(url_for("billing"))
+    plans = [plan for plan in PlanBLL().get_all_plans() if plan.is_active == 1]
+    subscription = subscription_bll.get_subscription(discord_id)
+    usage = QuotaBLL().usage(discord_id)
+    # A user keeps seeing their own plan even if an admin has hidden it.
+    if not any(plan.plan_code == usage.plan.plan_code for plan in plans):
+        plans.insert(0, usage.plan)
     return render_template(
         "billing.html",
-        subscription=subscription_bll.get_subscription(discord_id),
+        subscription=subscription,
+        plans=plans,
+        usage=usage,
         pro_available=_plan_available("pro"),
     )
 
@@ -1237,13 +1267,24 @@ def _plan_from_form(form, require_code=False, code=None) -> PlanDTO:
     try:
         price = float(form.get("price", "0") or 0)
         duration = int(form.get("duration_days", "0") or 0)
+        max_servers = int(form.get("max_servers", "0") or 0)
+        max_feeds = int(form.get("max_feeds", "0") or 0)
+        interval_minutes = int(form.get("update_interval_minutes", "0") or 0)
     except ValueError:
-        raise ValueError(_t("Giá và thời hạn phải là số."))
+        raise ValueError(_t("Giá, thời hạn và giới hạn phải là số."))
     if not math.isfinite(price) or price > 1_000_000_000:
         raise ValueError(_t("Giá không hợp lệ."))
     if price < 0 or duration < 0:
         raise ValueError(_t("Giá và thời hạn không được âm."))
-    return PlanDTO(code, name, form.get("description", "").strip()[:500], price, duration)
+    if min(max_servers, max_feeds, interval_minutes) < 0:
+        raise ValueError(_t("Giá và thời hạn không được âm."))
+    if max(max_servers, max_feeds) > 1_000_000 or interval_minutes > 525_600:
+        raise ValueError(_t("Giới hạn quá lớn."))
+    return PlanDTO(
+        code, name, form.get("description", "").strip()[:500], price, duration,
+        max_servers=max_servers, max_feeds=max_feeds,
+        update_interval_seconds=interval_minutes * 60,
+    )
 
 
 @app.route("/admin/plans/<plan_code>", methods=["GET", "POST"])

@@ -4,7 +4,10 @@ from typing import Optional
 from dto.plan_dto import PlanDTO
 from .base_dal import BaseDAL, logger
 
-_COLUMNS = "plan_code, name, description, price, duration_days, is_active, created_time"
+_COLUMNS = (
+    "plan_code, name, description, price, duration_days, is_active, created_time, "
+    "max_servers, max_feeds, update_interval_seconds"
+)
 
 
 class PlanDAL(BaseDAL):
@@ -19,14 +22,37 @@ class PlanDAL(BaseDAL):
                     price REAL NOT NULL DEFAULT 0,
                     duration_days INTEGER NOT NULL DEFAULT 30,
                     is_active INTEGER NOT NULL DEFAULT 1,
-                    created_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                    created_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    max_servers INTEGER NOT NULL DEFAULT 0,
+                    max_feeds INTEGER NOT NULL DEFAULT 0,
+                    update_interval_seconds INTEGER NOT NULL DEFAULT 0
                 )
             """)
+            self.cursor.execute("PRAGMA table_info(tbl_plan)")
+            columns = {column[1] for column in self.cursor.fetchall()}
+            limits_missing = "max_servers" not in columns
+            for name in ("max_servers", "max_feeds", "update_interval_seconds"):
+                if name not in columns:
+                    self.cursor.execute(
+                        f"ALTER TABLE tbl_plan ADD COLUMN {name} INTEGER NOT NULL DEFAULT 0"
+                    )
             self.cursor.execute("""
-                INSERT OR IGNORE INTO tbl_plan (plan_code, name, description, price, duration_days)
-                VALUES ('free', 'Free', 'Tính năng cơ bản để kết nối bot với server.', 0, 0),
-                       ('pro', 'Pro', 'Nhiều server và nguồn hơn, quản lý feed nâng cao.', 0, 30)
+                INSERT OR IGNORE INTO tbl_plan
+                    (plan_code, name, description, price, duration_days,
+                     max_servers, max_feeds, update_interval_seconds)
+                VALUES ('free', 'Free', 'Tính năng cơ bản để kết nối bot với server.', 0, 0, 3, 5, 86400),
+                       ('pro', 'Pro', 'Nhiều server và nguồn hơn, quản lý feed nâng cao.', 0, 30, 20, 100, 60)
             """)
+            if limits_missing:
+                # Existing database: give the seeded plans their limits once.
+                self.cursor.execute(
+                    "UPDATE tbl_plan SET max_servers = 3, max_feeds = 5, "
+                    "update_interval_seconds = 86400 WHERE plan_code = 'free'"
+                )
+                self.cursor.execute(
+                    "UPDATE tbl_plan SET max_servers = 20, max_feeds = 100, "
+                    "update_interval_seconds = 60 WHERE plan_code = 'pro'"
+                )
             self.connection.commit()
         except sqlite3.Error as e:
             logger.error(f"Error creating table 'tbl_plan': {e}")
@@ -61,9 +87,11 @@ class PlanDAL(BaseDAL):
         self.open_connection()
         try:
             self.cursor.execute(
-                "INSERT INTO tbl_plan (plan_code, name, description, price, duration_days) "
-                "VALUES (?, ?, ?, ?, ?)",
-                (plan.plan_code, plan.name, plan.description, plan.price, plan.duration_days),
+                "INSERT INTO tbl_plan (plan_code, name, description, price, duration_days, "
+                "max_servers, max_feeds, update_interval_seconds) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (plan.plan_code, plan.name, plan.description, plan.price, plan.duration_days,
+                 plan.max_servers, plan.max_feeds, plan.update_interval_seconds),
             )
             self.connection.commit()
             return True
@@ -77,9 +105,11 @@ class PlanDAL(BaseDAL):
         self.open_connection()
         try:
             self.cursor.execute(
-                "UPDATE tbl_plan SET name = ?, description = ?, price = ?, duration_days = ? "
+                "UPDATE tbl_plan SET name = ?, description = ?, price = ?, duration_days = ?, "
+                "max_servers = ?, max_feeds = ?, update_interval_seconds = ? "
                 "WHERE plan_code = ?",
-                (plan.name, plan.description, plan.price, plan.duration_days, plan.plan_code),
+                (plan.name, plan.description, plan.price, plan.duration_days,
+                 plan.max_servers, plan.max_feeds, plan.update_interval_seconds, plan.plan_code),
             )
             self.connection.commit()
             return self.cursor.rowcount > 0

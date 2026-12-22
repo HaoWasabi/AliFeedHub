@@ -11,6 +11,9 @@
       <label>{{ _('Tên gói') }}<input name="name" required maxlength="100" value="{{ request.form.get('name', '') }}"></label>
       <label>{{ _('Giá (đ)') }}<input name="price" type="number" min="0" step="1" value="{{ request.form.get('price', '0') }}"></label>
       <label>{{ _('Thời hạn (ngày)') }}<input name="duration_days" type="number" min="0" step="1" value="{{ request.form.get('duration_days', '30') }}"></label>
+      <label>{{ _('Số server tối đa (0 = không giới hạn)') }}<input name="max_servers" type="number" min="0" step="1" value="{{ request.form.get('max_servers', '0') }}"></label>
+      <label>{{ _('Số feed tối đa (0 = không giới hạn)') }}<input name="max_feeds" type="number" min="0" step="1" value="{{ request.form.get('max_feeds', '0') }}"></label>
+      <label>{{ _('Chu kỳ cập nhật tin mới mỗi feed (phút, 0 = mỗi phút)') }}<input name="update_interval_minutes" type="number" min="0" step="1" value="{{ request.form.get('update_interval_minutes', '0') }}"></label>
       <label>{{ _('Mô tả') }}<textarea name="description" maxlength="500" rows="3">{{ request.form.get('description', '') }}</textarea></label>
       <button class="button button-full" type="submit">{{ _('Tạo gói') }}</button>
     </form>

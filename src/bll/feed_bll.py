@@ -47,3 +47,11 @@ class FeedBLL(Singleton):
 
     def clear_feed_failure(self, link_atom_feed: str, channel_id: str) -> None:
         self.__feedDAL.clear_feed_failure(link_atom_feed, channel_id)
+    def mark_feed_sent(self, link_atom_feed: str, channel_id: str) -> bool:
+        return self.__feedDAL.mark_feed_sent(link_atom_feed, channel_id)
+    def touch_feed_fetch(self, link_atom_feed: str, channel_id: str) -> bool:
+        return self.__feedDAL.touch_feed_fetch(link_atom_feed, channel_id)
+    def get_usage_by_owner(self, discord_id: str) -> Tuple[int, int]:
+        return self.__feedDAL.get_usage_by_owner(discord_id)
+    def count_active_feeds_in_server(self, server_id: str) -> int:
+        return self.__feedDAL.count_active_feeds_in_server(server_id)

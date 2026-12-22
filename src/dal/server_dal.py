@@ -53,6 +53,12 @@ class ServerDAL(BaseDAL):
                 self.cursor.execute(
                     "ALTER TABLE tbl_server_new RENAME TO tbl_server"
                 )
+            self.cursor.execute("PRAGMA table_info(tbl_server)")
+            if "owner_discord_id" not in {c[1] for c in self.cursor.fetchall()}:
+                # User whose plan limits apply to this server's feeds.
+                self.cursor.execute(
+                    "ALTER TABLE tbl_server ADD COLUMN owner_discord_id TEXT"
+                )
             self.connection.commit()
             logger.info(f"Table 'tbl_server' created successfully.")
         except sqlite3.Error as e:
@@ -152,6 +158,35 @@ class ServerDAL(BaseDAL):
         finally:
             self.close_connection()
         
+    def get_owner(self, server_id: str) -> Optional[str]:
+        self.open_connection()
+        try:
+            self.cursor.execute(
+                "SELECT owner_discord_id FROM tbl_server WHERE server_id = ?", (server_id,)
+            )
+            row = self.cursor.fetchone()
+            return row[0] if row and row[0] else None
+        except sqlite3.Error as e:
+            logger.error(f"Error fetching owner of server {server_id}: {e}")
+            return None
+        finally:
+            self.close_connection()
+
+    def set_owner(self, server_id: str, discord_id: str) -> bool:
+        self.open_connection()
+        try:
+            self.cursor.execute(
+                "UPDATE tbl_server SET owner_discord_id = ? WHERE server_id = ?",
+                (discord_id, server_id),
+            )
+            self.connection.commit()
+            return self.cursor.rowcount > 0
+        except sqlite3.Error as e:
+            logger.error(f"Error setting owner of server {server_id}: {e}")
+            return False
+        finally:
+            self.close_connection()
+
     def get_all_server(self, ignore_state=False, is_active: int = 1) -> List[ServerDTO]:
         self.open_connection()
         try:

@@ -3,7 +3,7 @@ from types import NotImplementedType
 from typing import Optional
 
 class FeedDTO:
-    def __init__(self, link_feed: str, link_atom_feed: str, title_feed: str, description_feed: str, logo_feed: str, pubDate_feed: datetime, channel_id: Optional[str]=None, is_active: int = 1, created_time: Optional[datetime] = None, send_latest_on_reactivation: bool = False):
+    def __init__(self, link_feed: str, link_atom_feed: str, title_feed: str, description_feed: str, logo_feed: str, pubDate_feed: datetime, channel_id: Optional[str]=None, is_active: int = 1, created_time: Optional[datetime] = None, send_latest_on_reactivation: bool = False, first_sent_time: Optional[float] = None, last_fetch_time: Optional[float] = None):
         self.__link_feed = link_feed
         self.__link_atom_feed = link_atom_feed
         self.__title_feed = title_feed
@@ -14,6 +14,8 @@ class FeedDTO:
         self.__is_active = int(is_active)
         self.__created_time = created_time
         self.__send_latest_on_reactivation = bool(send_latest_on_reactivation)
+        self.__first_sent_time = first_sent_time
+        self.__last_fetch_time = last_fetch_time
 
     def __str__(self) -> str:
         return f"FeedDTO(link_feed={self.__link_feed}, link_atom_feed={self.__link_atom_feed}, title_feed={self.__title_feed}, description_feed={self.__description_feed}, logo_feed={self.__logo_feed}, pubdate_feed={self.__pubdate_feed}, channel_id={self.__channel_id}, is_active={self.__is_active}, created_time={self.__created_time}, send_latest_on_reactivation={self.__send_latest_on_reactivation})"
@@ -85,3 +87,7 @@ class FeedDTO:
 
     def get_send_latest_on_reactivation(self) -> bool:
         return self.__send_latest_on_reactivation
+    def get_first_sent_time(self) -> Optional[float]:
+        return self.__first_sent_time
+    def get_last_fetch_time(self) -> Optional[float]:
+        return self.__last_fetch_time

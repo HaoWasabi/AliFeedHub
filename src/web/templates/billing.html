@@ -3,31 +3,46 @@
 {% block content %}
 <section class="page-shell billing-shell">
   <div class="page-heading"><div><span class="eyebrow">{{ _('PLANS') }}</span><h1>{{ _('Chọn gói phù hợp') }}</h1><p>{{ _('Quản lý trạng thái dịch vụ. Thanh toán trực tuyến chưa được tích hợp.') }}</p></div></div>
+  <div class="usage-panel">
+    <div>{{ _('Gói đang áp dụng') }}<strong>{{ usage.plan.name }}</strong></div>
+    <div>{{ _('Server đang dùng') }}<strong>{{ usage.servers }}{% if usage.plan.max_servers %} / {{ usage.plan.max_servers }}{% else %} · {{ _('Không giới hạn') }}{% endif %}</strong></div>
+    <div>{{ _('Feed đang dùng') }}<strong>{{ usage.feeds }}{% if usage.plan.max_feeds %} / {{ usage.plan.max_feeds }}{% else %} · {{ _('Không giới hạn') }}{% endif %}</strong></div>
+    <div>{{ _('Chu kỳ cập nhật mỗi feed') }}<strong>{{ format_interval(usage.plan.update_interval_seconds) }}</strong></div>
+  </div>
   <div class="pricing-grid">
-    <article class="pricing-card {% if subscription.get_plan_code() == 'free' %}plan-current{% endif %}">
-      <span class="eyebrow">{{ _('BẮT ĐẦU') }}</span><h2>Free</h2><p class="price">{{ _('Miễn phí') }}</p>
-      <p class="muted">{{ _('Dùng các tính năng cơ bản để kết nối bot với server.') }}</p>
-      <ul><li>{{ _('Đăng nhập Discord') }}</li><li>{{ _('Quản lý RSS/Atom') }}</li><li>{{ _('Tự động gửi bài mới') }}</li></ul>
-      {% if subscription.get_plan_code() == 'free' %}<span class="current-plan">{{ _('Gói hiện tại') }}</span>{% else %}<span class="status-label">{{ _('Đã chọn trước đó') }}</span>{% endif %}
-    </article>
-    <article class="pricing-card pricing-featured {% if subscription.get_plan_code() == 'pro' %}plan-current{% endif %}">
-      <span class="eyebrow">{{ _('DÀNH CHO CỘNG ĐỒNG ĐANG PHÁT TRIỂN') }}</span><h2>Pro</h2><p class="price">{{ _('Sắp ra mắt') }}</p>
-      <p class="muted">{{ _('Gửi yêu cầu quan tâm; đội ngũ có thể xác nhận gói khi billing được triển khai.') }}</p>
-      <ul><li>{{ _('Nhiều server và nguồn hơn') }}</li><li>{{ _('Quản lý feed nâng cao') }}</li><li>{{ _('Ưu tiên hỗ trợ') }}</li></ul>
-      {% if subscription.get_status() == 'pending' and subscription.get_plan_code() == 'pro' %}
+    {% for plan in plans %}
+    {% set is_current = usage.plan.plan_code == plan.plan_code %}
+    <article class="pricing-card {% if plan.plan_code != 'free' %}pricing-featured{% endif %} {% if is_current %}plan-current{% endif %}">
+      <span class="eyebrow">{{ plan.plan_code|upper }}</span><h2>{{ plan.name }}</h2>
+      <p class="price">
+        {% if plan.price > 0 %}{{ _('{amount} đ', amount='{:,.0f}'.format(plan.price)) }}{% if plan.duration_days %} / {{ _('{count} ngày', count=plan.duration_days) }}{% endif %}
+        {% elif plan.plan_code == 'free' %}{{ _('Miễn phí') }}
+        {% else %}{{ _('Sắp ra mắt') }}{% endif %}
+      </p>
+      {% if plan.description %}<p class="detail-description">{{ plan.description }}</p>{% endif %}
+      <ul>
+        <li>{% if plan.max_servers %}{{ _('Tối đa {count} server', count=plan.max_servers) }}{% else %}{{ _('Số server không giới hạn') }}{% endif %}</li>
+        <li>{% if plan.max_feeds %}{{ _('Tối đa {count} feed', count=plan.max_feeds) }}{% else %}{{ _('Số feed không giới hạn') }}{% endif %}</li>
+        <li>{{ _('Cập nhật tin mới mỗi feed: {interval}', interval=format_interval(plan.update_interval_seconds)) }}</li>
+      </ul>
+      {% if plan.update_interval_seconds %}<p class="muted">{{ _('Chu kỳ tính từ lúc bot gửi tin đầu tiên của feed.') }}</p>{% endif %}
+      {% if is_current and subscription.get_status() == 'active' %}
+        <span class="current-plan">{{ _('Gói hiện tại') }}</span>
+      {% elif plan.plan_code == 'free' %}
+        <span class="status-label">{{ _('Đã chọn trước đó') }}</span>
+      {% elif plan.plan_code == 'pro' and subscription.get_plan_code() == 'pro' and subscription.get_status() == 'pending' %}
         <span class="status-label">{{ _('Yêu cầu đang chờ xử lý') }}</span>
-      {% elif subscription.get_plan_code() == 'pro' and subscription.get_status() == 'active' %}
-        <span class="current-plan">{{ _('Đang hoạt động') }}</span>
-      {% elif not pro_available %}
-        <span class="status-label">{{ _('Tạm ngừng đăng ký') }}</span>
-      {% else %}
+      {% elif plan.plan_code == 'pro' %}
         <form method="post">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <input type="hidden" name="plan_code" value="pro">
           <button class="button button-full" type="submit">{{ _('Gửi yêu cầu nâng cấp') }}</button>
         </form>
+      {% else %}
+        <span class="status-label">{{ _('Tạm ngừng đăng ký') }}</span>
       {% endif %}
     </article>
+    {% endfor %}
   </div>
   <p class="billing-note">{{ _('Chưa có khoản thanh toán nào được thực hiện. Yêu cầu Pro chỉ được lưu ở trạng thái chờ xử lý.') }}</p>
 </section>

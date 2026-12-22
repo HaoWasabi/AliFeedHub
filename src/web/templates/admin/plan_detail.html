@@ -17,6 +17,9 @@
     <dl class="detail-meta">
       <div><dt>{{ _('Giá') }}</dt><dd>{{ _('{amount} đ', amount='{:,.0f}'.format(plan.price)) }}</dd></div>
       <div><dt>{{ _('Thời hạn') }}</dt><dd>{{ _('{count} ngày', count=plan.duration_days) if plan.duration_days else '—' }}</dd></div>
+      <div><dt>{{ _('Số server tối đa') }}</dt><dd>{{ plan.max_servers or _('Không giới hạn') }}</dd></div>
+      <div><dt>{{ _('Số feed tối đa') }}</dt><dd>{{ plan.max_feeds or _('Không giới hạn') }}</dd></div>
+      <div><dt>{{ _('Chu kỳ cập nhật mỗi feed') }}</dt><dd>{{ _('{count} phút', count=plan.update_interval_seconds // 60) if plan.update_interval_seconds else _('Mỗi phút') }}</dd></div>
       <div><dt>{{ _('Số user đang dùng') }}</dt><dd>{{ subscribers }}</dd></div>
       <div><dt>{{ _('Ngày tạo') }}</dt><dd>{{ plan.created_time or '—' }}</dd></div>
     </dl>
@@ -29,6 +32,9 @@
       <label>{{ _('Tên gói') }}<input name="name" required maxlength="100" value="{{ plan.name }}"></label>
       <label>{{ _('Giá (đ)') }}<input name="price" type="number" min="0" step="1" value="{{ plan.price|int }}"></label>
       <label>{{ _('Thời hạn (ngày)') }}<input name="duration_days" type="number" min="0" step="1" value="{{ plan.duration_days }}"></label>
+      <label>{{ _('Số server tối đa (0 = không giới hạn)') }}<input name="max_servers" type="number" min="0" step="1" value="{{ plan.max_servers }}"></label>
+      <label>{{ _('Số feed tối đa (0 = không giới hạn)') }}<input name="max_feeds" type="number" min="0" step="1" value="{{ plan.max_feeds }}"></label>
+      <label>{{ _('Chu kỳ cập nhật tin mới mỗi feed (phút, 0 = mỗi phút)') }}<input name="update_interval_minutes" type="number" min="0" step="1" value="{{ (plan.update_interval_seconds // 60) }}"></label>
       <label class="span-2">{{ _('Mô tả') }}<textarea name="description" maxlength="500" rows="3">{{ plan.description }}</textarea></label>
       <button class="button" type="submit">{{ _('Lưu thay đổi') }}</button>
     </form>

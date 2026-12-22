@@ -5,6 +5,7 @@ from nextcord.ext import commands
 from nextcord import Interaction, SlashOption, TextChannel
 from bll.feed_bll import FeedBLL
 from bll.channel_bll import ChannelBLL
+from bll.quota_bll import QuotaBLL, format_denial_en
 from bll.server_bll import ServerBLL
 from dto.server_dto import ServerDTO
 from dto.channel_dto import ChannelDTO
@@ -93,6 +94,10 @@ class CommandSetFeed(CommandsCog):
             ServerBLL().insert_server(server_dto)
             ChannelBLL().insert_channel(channel_dto)
 
+            denial = QuotaBLL().check_can_add_feed(str(user.id), server_dto.get_server_id())
+            if denial:
+                await source.send(format_denial_en(denial))
+                return
             feed_dto.set_channel_id(channel_dto.get_channel_id())
             feed_dto.set_link_atom_feed(link_rss)
             # Same rule as the web dashboard: the stored website link is http(s) or

@@ -10,6 +10,7 @@ from dto.server_dto import ServerDTO
 from bll.channel_bll import ChannelBLL
 from bll.server_bll import ServerBLL
 from bll.feed_bll import FeedBLL
+from bll.quota_bll import QuotaBLL
 from bll.entry_bll import EntryBLL
 from gui.embed_feed import EmbedFeed
 from dto.entry_dto import EntryDTO
@@ -95,6 +96,22 @@ def _select_entries_to_deliver(
         selected_indexes = {0} if entries else set()
 
     return [entries[index] for index in sorted(selected_indexes)]
+
+
+def _feed_is_due(feed: FeedDTO, interval: int) -> bool:
+    """Apply the plan's update interval, counted from the feed's first delivery.
+
+    Before the first post is sent the feed is checked every cycle. Afterwards it
+    is checked at most once per `interval` seconds (0 = every cycle).
+    """
+    first_sent = feed.get_first_sent_time()
+    if interval <= 0 or first_sent is None:
+        return True
+    last_fetch = feed.get_last_fetch_time() or first_sent
+    if time.time() - last_fetch < interval:
+        return False
+    FeedBLL().touch_feed_fetch(feed.get_link_atom_feed(), feed.get_channel_id())
+    return True
 
 
 class Events(CommandsCog):
@@ -243,6 +260,7 @@ class Events(CommandsCog):
                     continue
 
                 entry_dto.set_delivery_status("sent")
+                FeedBLL().mark_feed_sent(feed_url, channel_id)
                 logger.info(
                     "Sent feed entry %s to %s (%s)",
                     entry_dto.get_entry_key(),
@@ -267,8 +285,12 @@ class Events(CommandsCog):
         """Load và gửi feed đến channel trong server."""
         entry_bll = EntryBLL()
         try:
+            server_id = str(channel.guild.id)
+            interval = QuotaBLL().update_interval_for_server(server_id)
             for feed in list_feed:
-                await self._process_feed_and_send(feed, entry_bll, channel, id_server=str(channel.guild.id))
+                if not _feed_is_due(feed, interval):
+                    continue
+                await self._process_feed_and_send(feed, entry_bll, channel, id_server=server_id)
         except Exception:
             logger.exception("Unexpected error processing server channel %s", channel.id)
 

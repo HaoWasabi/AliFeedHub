@@ -29,6 +29,12 @@ class ServerBLL(Singleton):
     def get_server_by_server_id(self, server_id: str) -> Optional[ServerDTO]:
             return self.__serverDAL.get_server_by_server_id(server_id)
 
+    def get_owner(self, server_id: str) -> Optional[str]:
+        return self.__serverDAL.get_owner(server_id)
+
+    def set_owner(self, server_id: str, discord_id: str) -> bool:
+        return self.__serverDAL.set_owner(server_id, discord_id)
+
     def get_all_server(self) -> List[ServerDTO]:
             return self.__serverDAL.get_all_server()
 

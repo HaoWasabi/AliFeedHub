@@ -4,6 +4,13 @@ from typing import List, Optional, Tuple
 from dto.feed_dto import FeedDTO
 from .base_dal import BaseDAL, logger
 
+def _row_to_feed(row) -> FeedDTO:
+    return FeedDTO(
+        row[0], row[1], row[2], row[3], row[4], row[5], row[6], int(row[7]), row[8],
+        bool(row[9]), row[10], row[11],
+    )
+
+
 class FeedDAL(BaseDAL):
     def __init__(self):
         super().__init__()
@@ -23,6 +30,8 @@ class FeedDAL(BaseDAL):
                 is_active INTEGER NOT NULL DEFAULT 1,
                 created_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 send_latest_on_reactivation INTEGER NOT NULL DEFAULT 0,
+                first_sent_time REAL,
+                last_fetch_time REAL,
                 PRIMARY KEY (link_feed, link_atom_feed, channel_id),
                 FOREIGN KEY (channel_id) REFERENCES tbl_channel(channel_id)
             )
@@ -46,6 +55,9 @@ class FeedDAL(BaseDAL):
                     "ALTER TABLE tbl_feed ADD COLUMN "
                     "send_latest_on_reactivation INTEGER NOT NULL DEFAULT 0"
                 )
+            for name in ("first_sent_time", "last_fetch_time"):
+                if name not in columns:
+                    self.cursor.execute(f"ALTER TABLE tbl_feed ADD COLUMN {name} REAL")
             self.cursor.execute(
                 "UPDATE tbl_feed SET created_time = CURRENT_TIMESTAMP WHERE created_time IS NULL"
             )
@@ -84,7 +96,8 @@ class FeedDAL(BaseDAL):
                         UPDATE tbl_feed
                         SET title_feed = ?, description_feed = ?, logo_feed = ?,
                             pubdate_feed = ?, is_active = ?,
-                            send_latest_on_reactivation = 1
+                            send_latest_on_reactivation = 1,
+                            first_sent_time = NULL, last_fetch_time = NULL
                         WHERE link_feed = ? AND link_atom_feed = ? AND channel_id = ?
                         ''', (feed_dto.get_title_feed(), feed_dto.get_description_feed(),
                               feed_dto.get_logo_feed(), feed_dto.get_pubdate_feed(),
@@ -303,7 +316,7 @@ class FeedDAL(BaseDAL):
                 ''', (link_atom_feed, channel_id))
                 row = self.cursor.fetchone()
                 if row:
-                    return FeedDTO(row[0], row[1], row[2], row[3], row[4], row[5], row[6], int(row[7]), row[8], bool(row[9]))
+                    return _row_to_feed(row)
                 return None
         except sqlite3.Error as e:
             logger.error(f"Error fetching data from 'tbl_feed': {e}")
@@ -320,7 +333,7 @@ class FeedDAL(BaseDAL):
                 ''')
                 rows = self.cursor.fetchall()
                 if rows:
-                    return [FeedDTO(row[0], row[1], row[2], row[3], row[4], row[5], row[6], int(row[7]), row[8], bool(row[9])) for row in rows]
+                    return [_row_to_feed(row) for row in rows]
                 else:
                     return []
         except sqlite3.Error as e:
@@ -338,11 +351,80 @@ class FeedDAL(BaseDAL):
                 ''', (channel_id,))
                 rows = self.cursor.fetchall()
                 if rows:
-                    return [FeedDTO(row[0], row[1], row[2], row[3], row[4], row[5], row[6], int(row[7]), row[8], bool(row[9])) for row in rows]
+                    return [_row_to_feed(row) for row in rows]
                 else:
                     return []
         except sqlite3.Error as e:
             logger.error(f"Error fetching all data from 'tbl_feed': {e}")
             return []
+        finally:
+            self.close_connection()
+
+    def mark_feed_sent(self, link_atom_feed: str, channel_id: str) -> bool:
+        """Record a delivery: starts the update-interval clock on the first one."""
+        self.open_connection()
+        try:
+            now = time.time()
+            self.cursor.execute(
+                "UPDATE tbl_feed SET first_sent_time = COALESCE(first_sent_time, ?), "
+                "last_fetch_time = ? WHERE link_atom_feed = ? AND channel_id = ? AND is_active = 1",
+                (now, now, link_atom_feed, channel_id),
+            )
+            self.connection.commit()
+            return self.cursor.rowcount > 0
+        except sqlite3.Error as e:
+            logger.error("Error marking feed %s as sent: %s", link_atom_feed, e)
+            return False
+        finally:
+            self.close_connection()
+
+    def touch_feed_fetch(self, link_atom_feed: str, channel_id: str) -> bool:
+        self.open_connection()
+        try:
+            self.cursor.execute(
+                "UPDATE tbl_feed SET last_fetch_time = ? "
+                "WHERE link_atom_feed = ? AND channel_id = ? AND is_active = 1",
+                (time.time(), link_atom_feed, channel_id),
+            )
+            self.connection.commit()
+            return self.cursor.rowcount > 0
+        except sqlite3.Error as e:
+            logger.error("Error updating fetch time of feed %s: %s", link_atom_feed, e)
+            return False
+        finally:
+            self.close_connection()
+
+    def get_usage_by_owner(self, discord_id: str) -> Tuple[int, int]:
+        """(servers with active feeds, active feeds) in servers owned by the user."""
+        self.open_connection()
+        try:
+            self.cursor.execute(
+                "SELECT COUNT(DISTINCT s.server_id), COUNT(*) FROM tbl_feed f "
+                "JOIN tbl_channel c ON c.channel_id = f.channel_id AND c.is_active = 1 "
+                "JOIN tbl_server s ON s.server_id = c.server_id AND s.is_active = 1 "
+                "WHERE f.is_active = 1 AND s.owner_discord_id = ?",
+                (discord_id,),
+            )
+            row = self.cursor.fetchone()
+            return int(row[0]), int(row[1])
+        except sqlite3.Error as e:
+            logger.error("Error counting usage for %s: %s", discord_id, e)
+            return 0, 0
+        finally:
+            self.close_connection()
+
+    def count_active_feeds_in_server(self, server_id: str) -> int:
+        self.open_connection()
+        try:
+            self.cursor.execute(
+                "SELECT COUNT(*) FROM tbl_feed f "
+                "JOIN tbl_channel c ON c.channel_id = f.channel_id AND c.is_active = 1 "
+                "WHERE f.is_active = 1 AND c.server_id = ?",
+                (server_id,),
+            )
+            return int(self.cursor.fetchone()[0])
+        except sqlite3.Error as e:
+            logger.error("Error counting feeds of server %s: %s", server_id, e)
+            return 0
         finally:
             self.close_connection()
