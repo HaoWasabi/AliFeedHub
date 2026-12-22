@@ -16,18 +16,5 @@ class CommandsCog(commands.Cog):
             return True
         else: 
             return False
-      
-    async def is_server_owner(self, ctx: Optional[Context] = None, interaction: Optional[Interaction] = None) -> bool:
-        if not ctx and not interaction:
-            logging.error("Both ctx and interaction are None")
-            return False
 
-        if ctx and await CheckCogs.is_server_owner(ctx=ctx):
-            await ctx.send("You are not the server owner")
-            return True
-        
-        if interaction and await CheckCogs.is_server_owner(interaction=interaction):
-            await interaction.followup.send("You are not the server owner", ephemeral=True)
-            return True
-        
-        return False
+    # Feed permission checks live in utils.permissions.feed_change_denial.

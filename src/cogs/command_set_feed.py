@@ -1,8 +1,8 @@
 import logging
-from typing import Optional, Union
+from typing import Optional
 import nextcord
 from nextcord.ext import commands
-from nextcord import Interaction, SlashOption, TextChannel, DMChannel
+from nextcord import Interaction, SlashOption, TextChannel
 from bll.feed_bll import FeedBLL
 from bll.channel_bll import ChannelBLL
 from bll.server_bll import ServerBLL
@@ -10,6 +10,7 @@ from dto.server_dto import ServerDTO
 from dto.channel_dto import ChannelDTO
 from utils.commands_cog import CommandsCog
 from utils.handle_rss import FeedFetchError, get_rss_link, read_rss_link
+from utils.permissions import feed_change_denial
 from utils.url_safety import safe_http_url
 
 logger = logging.getLogger("CommandSetFeed")
@@ -19,30 +20,33 @@ class CommandSetFeed(CommandsCog):
         super().__init__(bot)
 
     @commands.command(name="setfeed")
-    async def set_feed(self, ctx, link_rss: str, channel: Optional[Union[TextChannel, DMChannel]] = None):
+    async def set_feed(self, ctx, link_rss: str, channel: Optional[TextChannel] = None):
         """Set the feed notification channel."""
-        
         if not link_rss:
             await ctx.send('Please provide an RSS link.')
             return
-        
-        # Sử dụng kênh hiện tại nếu không có kênh nào được chỉ định
-        if not channel:
-            channel = ctx.channel
+        await self._handle_feed(ctx, ctx.guild, channel or ctx.channel, ctx.author, link_rss)
 
-        await self._handle_feed(ctx, channel, ctx.author, link_rss)
-
-    @nextcord.slash_command(name="setfeed", description="Set feed notification channel")
-    async def slash_set_feed(self, interaction: Interaction, 
+    @nextcord.slash_command(
+        name="setfeed",
+        description="Set feed notification channel",
+        dm_permission=False,
+        # UI hint only: server admins can override it, so _handle_feed re-checks.
+        default_member_permissions=nextcord.Permissions(manage_guild=True),
+    )
+    async def slash_set_feed(self, interaction: Interaction,
                              link_rss: str = SlashOption(description="The RSS feed link", required=False),
                              url: str = SlashOption(description="Website URL", required=False),
-                             channel: Optional[Union[TextChannel, DMChannel]] = SlashOption(description="Kênh thông báo RSS", required=False)):
+                             channel: Optional[TextChannel] = SlashOption(description="Kênh thông báo RSS", required=False)):
         """Lệnh slash dùng để thiết lập kênh nhận thông báo từ RSS feed. Nếu không chỉ định kênh, sẽ mặc định dùng kênh hiện tại."""
         await interaction.response.defer()
+        target = channel or interaction.channel
 
-        # Sử dụng kênh hiện tại nếu không có kênh nào được chỉ định
-        if not channel:
-            channel = interaction.channel if isinstance(channel, TextChannel) else await interaction.user.create_dm() # type: ignore
+        # Check permission before doing any network work for the user.
+        denial = feed_change_denial(interaction.guild, interaction.user, target)
+        if denial:
+            await interaction.followup.send(denial, ephemeral=True)
+            return
 
         if link_rss and url:
             await interaction.followup.send('Please provide either an RSS link or a URL, not both.')
@@ -58,13 +62,18 @@ class CommandSetFeed(CommandsCog):
                 await interaction.followup.send('Not found any RSS link for the provided URL.')
                 return
 
-        await self._handle_feed(interaction.followup, channel, interaction.user, link_rss)
+        await self._handle_feed(interaction.followup, interaction.guild, target, interaction.user, link_rss)
 
-    async def _handle_feed(self, source, channel, user, link_rss: str):
-        """Xử lý cài đặt feed và lưu vào cơ sở dữ liệu."""
+    async def _handle_feed(self, source, guild, channel, user, link_rss: str):
+        """Xử lý cài đặt feed và lưu vào cơ sở dữ liệu.
+
+        `guild` is the server where the command was invoked; the user must be
+        allowed to manage feeds there and `channel` must belong to it.
+        """
         try:
-            if isinstance(channel, DMChannel):
-                await source.send("This command is only available in servers.")
+            denial = feed_change_denial(guild, user, channel)
+            if denial:
+                await source.send(denial)
                 return
 
             link_rss = safe_http_url(link_rss)
@@ -78,21 +87,8 @@ class CommandSetFeed(CommandsCog):
                 return
 
             feed_dto = feed_data[0]
-
-            # Xử lý cho DMChannel và TextChannel
-            if isinstance(channel, DMChannel):
-                channel_id = str(user.id) 
-                server_id = str(user.id) # Trong trường hợp DM, server_id cũng là user_id
-                server_name = user.name 
-                channel_name = user.name
-            else:
-                server_id = str(channel.guild.id)
-                server_name = channel.guild.name
-                channel_id = str(channel.id)
-                channel_name = channel.name
-
-            server_dto = ServerDTO(server_id, server_name)
-            channel_dto = ChannelDTO(channel_id, server_dto.get_server_id(), channel_name)
+            server_dto = ServerDTO(str(guild.id), guild.name)
+            channel_dto = ChannelDTO(str(channel.id), server_dto.get_server_id(), channel.name)
 
             ServerBLL().insert_server(server_dto)
             ChannelBLL().insert_channel(channel_dto)
@@ -103,12 +99,8 @@ class CommandSetFeed(CommandsCog):
             # falls back to the feed URL itself.
             feed_dto.set_link_feed(safe_http_url(feed_dto.get_link_feed()) or link_rss)
             FeedBLL().insert_feed(feed_dto)
-            
-            if isinstance(channel, TextChannel):
-                await source.send(f"RSS feed has been set up for {channel.mention}.")
-            elif  isinstance(channel, DMChannel):
-                await source.send(f"RSS feed has been set up for **{user.name}** channel.")
-            return 
+
+            await source.send(f"RSS feed has been set up for {channel.mention}.")
 
         except (FeedFetchError, ValueError, nextcord.HTTPException) as exc:
             await source.send(f"Unable to set up this feed: {exc}")

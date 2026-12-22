@@ -95,16 +95,23 @@ class BotSetFeedTests(unittest.IsolatedAsyncioTestCase):
         return CommandSetFeed(Mock())
 
     def _channel(self):
-        channel = Mock()
-        channel.id, channel.name = 55, "news"
-        channel.guild.id, channel.guild.name = 77, "Guild"
+        import nextcord
+
+        guild = Mock(spec=nextcord.Guild)
+        guild.id, guild.name, guild.owner_id = 77, "Guild", 1
+        channel = Mock(spec=nextcord.TextChannel)
+        channel.id, channel.name, channel.guild, channel.mention = 55, "news", guild, "<#55>"
+        self.guild = guild
+        self.owner = Mock(spec=nextcord.Member)
+        self.owner.id, self.owner.guild = 1, guild
         return channel
 
     async def test_rejects_javascript_feed_url_before_fetching(self):
         source = Mock(send=AsyncMock())
         with patch("cogs.command_set_feed.read_rss_link") as read, \
                 patch("cogs.command_set_feed.FeedBLL") as feed_bll:
-            await self._cog()._handle_feed(source, self._channel(), Mock(), JS)
+            channel = self._channel()
+            await self._cog()._handle_feed(source, self.guild, channel, self.owner, JS)
         read.assert_not_called()
         feed_bll.return_value.insert_feed.assert_not_called()
         self.assertIn("http", source.send.await_args.args[0])
@@ -116,7 +123,8 @@ class BotSetFeedTests(unittest.IsolatedAsyncioTestCase):
                 patch("cogs.command_set_feed.FeedBLL") as feed_bll, \
                 patch("cogs.command_set_feed.ServerBLL"), \
                 patch("cogs.command_set_feed.ChannelBLL"):
-            await self._cog()._handle_feed(source, self._channel(), Mock(), "https://feed.example/rss.xml")
+            channel = self._channel()
+            await self._cog()._handle_feed(source, self.guild, channel, self.owner, "https://feed.example/rss.xml")
         stored = feed_bll.return_value.insert_feed.call_args.args[0]
         self.assertEqual(stored.get_link_feed(), "https://feed.example/rss.xml")
 

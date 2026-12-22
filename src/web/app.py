@@ -38,6 +38,7 @@ from bll.stats_bll import StatsBLL
 from bll.subscription_bll import SubscriptionBLL
 from bll.user_bll import UserBLL
 from dal.oauth_session_dal import OAuthSessionDAL
+from utils.permissions import can_manage_feeds_from_bits
 from utils.url_safety import safe_http_url
 from web.i18n import LANG_COOKIE, LANGUAGES, current_language, gettext as _t
 from dto.channel_dto import ChannelDTO
@@ -308,11 +309,9 @@ def _admin_guilds():
     guild_rows = _discord_user_request("users/@me/guilds")
     guilds = []
     for row in guild_rows:
-        try:
-            has_admin = row.get("owner", False) or (int(row.get("permissions", "0")) & 8) == 8
-        except (TypeError, ValueError):
-            has_admin = bool(row.get("owner", False))
-        if has_admin:
+        # Same rule as the bot commands (utils.permissions): owner, Administrator
+        # or Manage Server. Every guild route goes through _authorized_guild.
+        if can_manage_feeds_from_bits(row.get("permissions"), bool(row.get("owner", False))):
             guilds.append({
                 "id": str(row["id"]),
                 "name": row["name"],
