@@ -24,7 +24,8 @@ class CommandDeleteFeed(CommandsCog):
         name="deletefeed",
         description="Delete feed notification channel",
         dm_permission=False,
-        default_member_permissions=nextcord.Permissions(manage_guild=True),
+        # No default permission: feed manager roles are configured per server, so
+        # feed_change_denial decides at run time.
     )
     async def slash_delete_feed(self, interaction: Interaction,
                                 channel: TextChannel = SlashOption(description="Target channel"),

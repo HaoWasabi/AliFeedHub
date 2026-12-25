@@ -4,7 +4,7 @@
 <section class="page-shell">
   <div class="breadcrumb"><a href="{{ url_for('dashboard') }}">{{ _('Dashboard') }}</a><span>/</span><span>{{ guild.name }}</span></div>
   <div class="page-heading">
-    <div><span class="eyebrow">{{ _('SERVER WORKSPACE') }}</span><h1>{{ guild.name }}</h1><p>{{ _('Chọn channel và quản lý các nguồn tin tự động.') }}</p></div>
+    <div><span class="eyebrow">{{ _('SERVER WORKSPACE') }}</span><h1>{{ guild.name }}</h1><p><span class="role-badge role-{{ guild.level }}">{% if guild.level == 'owner' %}{{ _('Chủ server') }}{% elif guild.level == 'admin' %}{{ _('Quản trị viên') }}{% else %}{{ _('Quản lý feed') }}{% endif %}</span> {{ _('Chọn channel và quản lý các nguồn tin tự động.') }}</p></div>
     <a class="button button-secondary" href="{{ url_for('dashboard') }}">{{ _('Quay lại') }}</a>
   </div>
   <section class="panel add-feed-panel">
@@ -27,6 +27,41 @@
     {% endif %}
   </section>
 
+  {% if can_configure %}
+  <section class="panel add-feed-panel">
+    <div class="panel-heading"><div><span class="eyebrow">{{ _('QUẢN LÝ SERVER') }}</span><h2>{{ _('Quyền quản lý feed') }}</h2></div></div>
+    <p class="muted">{{ _('Role và user được chọn có thể thêm, xem và tắt feed của server này dù không có quyền quản trị. Chủ server và quản trị viên luôn có quyền này. Có thể để trống.') }}</p>
+    <form method="post" action="{{ url_for('guild_feed_access', guild_id=guild.id) }}" class="feed-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+      <label for="role-search">{{ _('Role được phép quản lý feed') }}</label>
+      <div class="multi-picker" data-field="role_ids" data-allow-id="false" data-invalid-message="{{ _('Hãy chọn một role trong danh sách gợi ý.') }}">
+        <div class="picker-chips">
+          {% for role in selected_roles %}<span class="picker-chip" data-id="{{ role.id }}">{{ role.label }}<button type="button" class="picker-remove" aria-label="{{ _('Bỏ chọn {name}', name=role.label) }}">×</button><input type="hidden" name="role_ids" value="{{ role.id }}"></span>{% endfor %}
+        </div>
+        <input id="role-search" class="picker-input" type="text" list="role-options" placeholder="{{ _('Nhập tên role để tìm...') }}" autocomplete="off">
+        <datalist id="role-options">
+          {% for role in roles %}<option value="{{ role.label }}" data-id="{{ role.id }}"></option>{% endfor %}
+        </datalist>
+      </div>
+      {% if not roles %}<small class="muted">{{ _('Server chưa có role nào có thể gán hoặc bot không đọc được danh sách role.') }}</small>{% endif %}
+
+      <label for="user-search">{{ _('User được phép quản lý feed') }}</label>
+      <div class="multi-picker" data-field="user_ids" data-allow-id="true" data-invalid-message="{{ _('Hãy chọn một user trong danh sách gợi ý hoặc nhập Discord user ID.') }}">
+        <div class="picker-chips">
+          {% for user in selected_users %}<span class="picker-chip" data-id="{{ user.id }}">{{ user.label }}<button type="button" class="picker-remove" aria-label="{{ _('Bỏ chọn {name}', name=user.label) }}">×</button><input type="hidden" name="user_ids" value="{{ user.id }}"></span>{% endfor %}
+        </div>
+        <input id="user-search" class="picker-input" type="text" list="user-options" placeholder="{{ _('Nhập tên user hoặc Discord user ID...') }}" autocomplete="off">
+        <datalist id="user-options">
+          {% for user in members %}<option value="{{ user.label }}" data-id="{{ user.id }}"></option>{% endfor %}
+        </datalist>
+      </div>
+      {% if not members_loaded %}<small class="muted">{{ _('Bot chưa đọc được danh sách thành viên (cần bật Server Members Intent cho bot). Bạn vẫn có thể nhập Discord user ID rồi nhấn Enter.') }}</small>{% endif %}
+
+      <div class="form-footer"><span>{{ _('Chọn từ gợi ý để thêm, nhấn × để bỏ.') }}</span><button class="button" type="submit">{{ _('Lưu quyền') }}</button></div>
+    </form>
+  </section>
+  {% endif %}
   <section class="panel feed-panel">
     <div class="panel-heading"><div><span class="eyebrow">RSS / ATOM</span><h2>{{ _('Nguồn trong server') }}</h2></div><span class="count-pill">{{ _('{count} nguồn', count=feeds|length) }}</span></div>
     {% if feeds %}
@@ -55,6 +90,79 @@
   const channelSearch = document.getElementById("channel-search");
   const channelOptions = document.getElementById("channel-options");
   const channelId = document.getElementById("channel_id");
+
+  // Multi-select pickers: type to filter the suggestions, pick one to add a chip.
+  document.querySelectorAll(".multi-picker").forEach(function (picker) {
+    const input = picker.querySelector(".picker-input");
+    const chips = picker.querySelector(".picker-chips");
+    const options = Array.from(picker.querySelectorAll("datalist option"));
+    const field = picker.dataset.field;
+    const allowId = picker.dataset.allowId === "true";
+
+    const resolve = function (text) {
+      const value = text.trim();
+      if (!value) return null;
+      const option = options.find((item) => item.value === value);
+      if (option) return { id: option.dataset.id, label: option.value };
+      // Discord IDs are 17-20 digit snowflakes.
+      if (allowId && /^\d{17,20}$/.test(value)) {
+        const byId = options.find((item) => item.dataset.id === value);
+        return { id: value, label: byId ? byId.value : value };
+      }
+      return null;
+    };
+    const addChip = function (item) {
+      if (chips.querySelector('[data-id="' + item.id + '"]')) return;
+      const chip = document.createElement("span");
+      chip.className = "picker-chip";
+      chip.dataset.id = item.id;
+      chip.textContent = item.label;
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "picker-remove";
+      remove.textContent = "×";
+      remove.setAttribute("aria-label", item.label);
+      const hidden = document.createElement("input");
+      hidden.type = "hidden";
+      hidden.name = field;
+      hidden.value = item.id;
+      chip.append(remove, hidden);
+      chips.appendChild(chip);
+    };
+    const commit = function () {
+      const item = resolve(input.value);
+      if (item) {
+        addChip(item);
+        input.value = "";
+        input.setCustomValidity("");
+      }
+      return item;
+    };
+    // Picking a suggestion fires "input" with the full option value.
+    input.addEventListener("input", function () {
+      input.setCustomValidity("");
+      if (options.some((item) => item.value === input.value)) commit();
+    });
+    input.addEventListener("keydown", function (event) {
+      if (event.key !== "Enter") return;
+      event.preventDefault();
+      if (input.value.trim() && !commit()) {
+        input.setCustomValidity(picker.dataset.invalidMessage);
+        input.reportValidity();
+      }
+    });
+    chips.addEventListener("click", function (event) {
+      if (event.target.classList.contains("picker-remove")) event.target.closest(".picker-chip").remove();
+    });
+    input.form.addEventListener("submit", function (event) {
+      // Leftover text that is not a valid pick would be silently lost.
+      if (input.value.trim() && !commit()) {
+        event.preventDefault();
+        input.setCustomValidity(picker.dataset.invalidMessage);
+        input.reportValidity();
+      }
+    });
+  });
 
   if (channelSearch) {
     const feedForm = channelSearch.form;

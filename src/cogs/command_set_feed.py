@@ -32,8 +32,8 @@ class CommandSetFeed(CommandsCog):
         name="setfeed",
         description="Set feed notification channel",
         dm_permission=False,
-        # UI hint only: server admins can override it, so _handle_feed re-checks.
-        default_member_permissions=nextcord.Permissions(manage_guild=True),
+        # No default permission: feed manager roles are configured per server, so
+        # feed_change_denial decides at run time.
     )
     async def slash_set_feed(self, interaction: Interaction,
                              link_rss: str = SlashOption(description="The RSS feed link", required=False),

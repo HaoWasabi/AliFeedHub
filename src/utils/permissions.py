@@ -1,7 +1,9 @@
 """Single authorization rule for changing feeds, shared by the bot and the dashboard.
 
 A user may add, disable or delete feeds of a server only if they are the
-server owner or have the Administrator or Manage Server permission there.
+server owner, have the Administrator or Manage Server permission there (a role
+can grant these), hold a role the server configured as "feed manager", or were
+granted feed management in that server directly.
 The target channel must belong to the server the request is made for.
 """
 from typing import Optional
@@ -11,19 +13,42 @@ MANAGE_GUILD = 0x20
 FEED_MANAGER_PERMISSIONS = ADMINISTRATOR | MANAGE_GUILD
 
 NOT_IN_SERVER = "This command can only be used inside a server."
-MISSING_PERMISSION = "You need the Manage Server permission in this server to manage feeds."
+MISSING_PERMISSION = "You need the Manage Server permission or a feed manager role in this server to manage feeds."
 WRONG_CHANNEL = "The target channel must be a text channel in this server."
+
+
+LEVEL_OWNER = "owner"
+LEVEL_ADMIN = "admin"
+LEVEL_FEED_MANAGER = "feed_manager"
+
+
+def access_level_from_bits(permissions, owner: bool = False):
+    """Dashboard: LEVEL_OWNER, LEVEL_ADMIN or None from /users/@me/guilds fields."""
+    if owner:
+        return LEVEL_OWNER
+    try:
+        bits = int(permissions or 0)
+    except (TypeError, ValueError):
+        return None
+    return LEVEL_ADMIN if bits & FEED_MANAGER_PERMISSIONS else None
 
 
 def can_manage_feeds_from_bits(permissions, owner: bool = False) -> bool:
     """Dashboard: decide from the `permissions` / `owner` fields of /users/@me/guilds."""
-    if owner:
-        return True
-    try:
-        bits = int(permissions or 0)
-    except (TypeError, ValueError):
-        return False
-    return bool(bits & FEED_MANAGER_PERMISSIONS)
+    return access_level_from_bits(permissions, owner) is not None
+
+
+def has_feed_role(guild_id, role_ids) -> bool:
+    """True when one of `role_ids` is a feed-manager role configured for the server."""
+    from bll.server_bll import ServerBLL  # local import: keeps this module light
+    configured = set(ServerBLL().get_feed_roles(str(guild_id)))
+    return bool(configured and configured & {str(r) for r in role_ids or ()})
+
+
+def is_feed_user(guild_id, user_id) -> bool:
+    """True when the user was granted feed management in the server directly."""
+    from bll.server_bll import ServerBLL
+    return str(user_id) in set(ServerBLL().get_feed_users(str(guild_id)))
 
 
 def _member_of(guild, user):
@@ -45,7 +70,12 @@ def can_manage_feeds(guild, user) -> bool:
     if getattr(guild, "owner_id", None) == member.id:
         return True
     perms = getattr(member, "guild_permissions", None)
-    return bool(perms and (getattr(perms, "administrator", False) or getattr(perms, "manage_guild", False)))
+    if perms and (getattr(perms, "administrator", False) or getattr(perms, "manage_guild", False)):
+        return True
+    if is_feed_user(guild.id, member.id):
+        return True
+    roles = getattr(member, "roles", None) or []
+    return has_feed_role(guild.id, [getattr(role, "id", role) for role in roles])
 
 
 def feed_change_denial(guild, user, channel) -> Optional[str]:

@@ -39,7 +39,14 @@ from bll.stats_bll import StatsBLL
 from bll.subscription_bll import SubscriptionBLL
 from bll.user_bll import UserBLL
 from dal.oauth_session_dal import OAuthSessionDAL
-from utils.permissions import can_manage_feeds_from_bits
+from utils.permissions import (
+    LEVEL_ADMIN,
+    LEVEL_FEED_MANAGER,
+    LEVEL_OWNER,
+    access_level_from_bits,
+    has_feed_role,
+    is_feed_user,
+)
 from utils.url_safety import safe_http_url
 from web.i18n import LANG_COOKIE, LANGUAGES, current_language, gettext as _t
 from dto.channel_dto import ChannelDTO
@@ -321,17 +328,103 @@ def _discord_user_request(path: str):
     return response.json()
 
 
+def _guild_member(guild_id: str, user_id: str):
+    """Raw guild member object read with the bot token. None if not a member."""
+    bot_token = os.getenv("DISCORD_TOKEN")
+    if not bot_token or not str(user_id).isdigit():
+        return None
+    response = requests.get(
+        f"{DISCORD_API}/guilds/{guild_id}/members/{user_id}",
+        headers={"Authorization": f"Bot {bot_token}"},
+        timeout=REQUEST_TIMEOUT,
+    )
+    if response.status_code in (400, 403, 404):
+        return None
+    response.raise_for_status()
+    return response.json()
+
+
+def _member_role_ids(guild_id: str, user_id: str):
+    """Role IDs of a guild member, read with the bot token. None if unknown."""
+    member = _guild_member(guild_id, user_id)
+    if member is None:
+        return None
+    return [str(role_id) for role_id in member.get("roles", [])]
+
+
+def _member_option(member: dict):
+    """Picker entry for a guild member object (None for bots)."""
+    user = member.get("user") or {}
+    if not user.get("id") or user.get("bot"):
+        return None
+    username = user.get("username") or str(user["id"])
+    display = member.get("nick") or user.get("global_name") or username
+    return {"id": str(user["id"]), "name": display, "username": username}
+
+
+def _bot_members(guild_id: str):
+    """Human members of a guild (first 1000).
+
+    Discord only allows this with the Server Members privileged intent enabled
+    for the bot; callers fall back to typing a user ID when it fails.
+    """
+    bot_token = os.getenv("DISCORD_TOKEN")
+    if not bot_token:
+        raise RuntimeError(_t("DISCORD_TOKEN chưa được cấu hình."))
+    response = requests.get(
+        f"{DISCORD_API}/guilds/{guild_id}/members",
+        params={"limit": 1000},
+        headers={"Authorization": f"Bot {bot_token}"},
+        timeout=REQUEST_TIMEOUT,
+    )
+    response.raise_for_status()
+    members = [option for option in map(_member_option, response.json()) if option]
+    return sorted(members, key=lambda member: member["name"].lower())
+
+
+def _picker_labels(items, label):
+    """Give every item a unique `label` (the text shown and typed in the picker)."""
+    seen = {}
+    for item in items:
+        text = label(item)
+        if text in seen:
+            text = f"{text} ({item['id']})"
+        seen[text] = True
+        item["label"] = text
+    return items
+
+
 def _admin_guilds():
+    """Servers where the user may manage feeds, each with an access `level`.
+
+    owner / admin come from the user's Discord permissions (Administrator and
+    Manage Server, including those granted by roles). feed_manager comes from
+    a user or role the server granted feed management. Every guild route goes
+    through _authorized_guild.
+    """
     guild_rows = _discord_user_request("users/@me/guilds")
+    user_id = str(session.get("user", {}).get("discord_id", ""))
+    server_bll = ServerBLL()
     guilds = []
     for row in guild_rows:
-        # Same rule as the bot commands (utils.permissions): owner, Administrator
-        # or Manage Server. Every guild route goes through _authorized_guild.
-        if can_manage_feeds_from_bits(row.get("permissions"), bool(row.get("owner", False))):
+        guild_id = str(row["id"])
+        level = access_level_from_bits(row.get("permissions"), bool(row.get("owner", False)))
+        if level is None and user_id and is_feed_user(guild_id, user_id):
+            level = LEVEL_FEED_MANAGER
+        if level is None and user_id and server_bll.get_feed_roles(guild_id):
+            try:
+                role_ids = _member_role_ids(guild_id, user_id)
+            except requests.RequestException:
+                logger.exception("Unable to read roles of %s in guild %s", user_id, guild_id)
+                role_ids = None
+            if role_ids and has_feed_role(guild_id, role_ids):
+                level = LEVEL_FEED_MANAGER
+        if level is not None:
             guilds.append({
-                "id": str(row["id"]),
+                "id": guild_id,
                 "name": row["name"],
                 "icon": row.get("icon"),
+                "level": level,
             })
     return guilds
 
@@ -341,6 +434,25 @@ def _authorized_guild(guild_id: str):
     if not guild:
         abort(403, description=_t("Bạn không có quyền quản trị server này."))
     return guild
+
+
+def _bot_roles(guild_id: str):
+    """Assignable roles of a guild (no @everyone, no bot-managed roles)."""
+    bot_token = os.getenv("DISCORD_TOKEN")
+    if not bot_token:
+        raise RuntimeError(_t("DISCORD_TOKEN chưa được cấu hình."))
+    response = requests.get(
+        f"{DISCORD_API}/guilds/{guild_id}/roles",
+        headers={"Authorization": f"Bot {bot_token}"},
+        timeout=REQUEST_TIMEOUT,
+    )
+    response.raise_for_status()
+    roles = [
+        {"id": str(row["id"]), "name": row["name"], "position": row.get("position", 0)}
+        for row in response.json()
+        if str(row["id"]) != guild_id and not row.get("managed", False)
+    ]
+    return sorted(roles, key=lambda role: -role["position"])
 
 
 def _active_guild_channel(guild_id: str, channel_id: str):
@@ -803,12 +915,114 @@ def guild_feeds(guild_id: str):
         feed for feed in FeedBLL().get_all_feed()
         if feed.get_channel_id() in active_channel_ids
     ]
+    can_configure = guild.get("level") in (LEVEL_OWNER, LEVEL_ADMIN)
+    access = _feed_access_view(guild_id) if can_configure else {}
     return render_template(
         "guild_feeds.html",
         guild=guild,
         channels=discord_channels,
         feeds=feeds,
+        can_configure=can_configure,
+        **access,
     )
+
+
+_MAX_FEED_USERS = 100
+
+
+def _feed_access_view(guild_id: str) -> dict:
+    """Picker data for the feed access panel: options plus what is saved now."""
+    server_bll = ServerBLL()
+    roles, members, members_loaded = [], [], True
+    try:
+        roles = _picker_labels(_bot_roles(guild_id), lambda role: role["name"])
+    except (requests.RequestException, RuntimeError):
+        logger.exception("Unable to load roles for guild %s", guild_id)
+        flash(_t("Không thể tải danh sách role của server."), "warning")
+    try:
+        members = _bot_members(guild_id)
+    except (requests.RequestException, RuntimeError):
+        logger.warning("Unable to list members of guild %s", guild_id, exc_info=True)
+        members_loaded = False
+    member_by_id = {member["id"]: member for member in members}
+    selected_users = []
+    for user_id in server_bll.get_feed_users(guild_id):
+        member = member_by_id.get(user_id)
+        if member is None:
+            try:
+                raw = _guild_member(guild_id, user_id)
+            except requests.RequestException:
+                raw = None
+            member = (raw and _member_option(raw)) or {"id": user_id, "name": user_id, "username": user_id}
+            members.append(member)
+            member_by_id[user_id] = member
+        selected_users.append(member)
+    _picker_labels(members, lambda member: f"{member['name']} (@{member['username']})")
+    role_by_id = {role["id"]: role for role in roles}
+    selected_roles = [
+        role_by_id.get(role_id) or {"id": role_id, "label": role_id}
+        for role_id in server_bll.get_feed_roles(guild_id)
+    ]
+    return {
+        "roles": roles,
+        "members": members,
+        "members_loaded": members_loaded,
+        "selected_roles": selected_roles,
+        "selected_users": selected_users,
+    }
+
+
+@app.route("/guilds/<guild_id>/feed-access", methods=["POST"])
+def guild_feed_access(guild_id: str):
+    login_redirect = _login_required()
+    if login_redirect:
+        return login_redirect
+    try:
+        guild = _authorized_guild(guild_id)
+    except (requests.RequestException, RuntimeError) as error:
+        logger.exception("Unable to authorize guild %s", guild_id)
+        flash(_t("Không thể xác minh quyền truy cập server: {error}", error=error), "error")
+        return redirect(url_for("dashboard"))
+    _validate_csrf()
+    # Only the owner and admins may decide who else can manage feeds.
+    if guild.get("level") not in (LEVEL_OWNER, LEVEL_ADMIN):
+        abort(403, description=_t("Chỉ chủ server hoặc quản trị viên mới được phân quyền quản lý feed."))
+    back = redirect(url_for("guild_feeds", guild_id=guild_id))
+    requested_roles = list(dict.fromkeys(request.form.getlist("role_ids")))
+    requested_users = list(dict.fromkeys(
+        uid.strip() for uid in request.form.getlist("user_ids") if uid.strip()
+    ))
+    if len(requested_users) > _MAX_FEED_USERS:
+        flash(_t("Chỉ được chọn tối đa {limit} user.", limit=_MAX_FEED_USERS), "error")
+        return back
+    try:
+        valid_roles = {role["id"] for role in _bot_roles(guild_id)} if requested_roles else set()
+    except (requests.RequestException, RuntimeError):
+        logger.exception("Unable to load roles for guild %s", guild_id)
+        flash(_t("Không thể tải danh sách role của server."), "error")
+        return back
+    role_ids = [rid for rid in requested_roles if rid in valid_roles]
+    # Every user must be a member of this server. Check each ID directly: it
+    # works without the Server Members intent and covers typed IDs too.
+    user_ids, rejected = [], []
+    try:
+        for uid in requested_users:
+            member = _guild_member(guild_id, uid)
+            if member and _member_option(member):
+                user_ids.append(uid)
+            else:
+                rejected.append(uid)
+    except requests.RequestException:
+        logger.exception("Unable to verify members of guild %s", guild_id)
+        flash(_t("Không thể kiểm tra thành viên của server."), "error")
+        return back
+    if rejected:
+        flash(_t("Bỏ qua user không thuộc server: {ids}", ids=", ".join(rejected)), "warning")
+    if ServerBLL().set_feed_access(guild_id, role_ids, user_ids):
+        flash(_t("Đã cập nhật quyền quản lý feed."), "success")
+    else:
+        flash(_t("Không thể lưu quyền quản lý feed."), "error")
+    return back
 
 
 @app.route("/guilds/<guild_id>/feeds/detail")

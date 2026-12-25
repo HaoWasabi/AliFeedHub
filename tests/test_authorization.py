@@ -52,6 +52,7 @@ def make_member(user_id, guild, **perms):
     member = Mock(spec=nextcord.Member)
     member.id, member.name, member.guild = user_id, f"user{user_id}", guild
     member.guild_permissions = nextcord.Permissions(**perms)
+    member.roles = []
     return member
 
 
@@ -118,6 +119,42 @@ class PermissionRuleTests(unittest.TestCase):
         self.assertTrue(can_manage_feeds_from_bits(str(permissions.MANAGE_GUILD)))
         for bits in ("0", str(0x10 | 0x800 | 0x2000), None, "abc", "-"):
             self.assertFalse(can_manage_feeds_from_bits(bits), bits)
+
+
+class FeedManagerRoleTests(unittest.TestCase):
+    """Members holding a role configured for feed management."""
+
+    ROLE = 555
+
+    def setUp(self):
+        from bll.server_bll import ServerBLL
+        self.w = World()
+        self.role_member = make_member(6, self.w.guild_a, send_messages=True)
+        self.role_member.roles = [Mock(id=self.ROLE)]
+        self.w.guild_a.get_member.side_effect = lambda uid: {6: self.role_member}.get(uid)
+        ServerBLL().set_feed_roles("100", [])
+        self.addCleanup(ServerBLL().set_feed_roles, "100", [])
+
+    def test_role_allowed_only_after_configured(self):
+        from bll.server_bll import ServerBLL
+        w = self.w
+        self.assertEqual(feed_change_denial(w.guild_a, self.role_member, w.channel_a), MISSING_PERMISSION)
+        ServerBLL().set_feed_roles("100", [str(self.ROLE)])
+        self.assertIsNone(feed_change_denial(w.guild_a, self.role_member, w.channel_a))
+        ServerBLL().set_feed_roles("100", ["999"])
+        self.assertEqual(feed_change_denial(w.guild_a, self.role_member, w.channel_a), MISSING_PERMISSION)
+
+    def test_role_of_another_server_gives_nothing(self):
+        from bll.server_bll import ServerBLL
+        ServerBLL().set_feed_roles("200", [str(self.ROLE)])
+        self.addCleanup(ServerBLL().set_feed_roles, "200", [])
+        self.assertEqual(
+            feed_change_denial(self.w.guild_a, self.role_member, self.w.channel_a), MISSING_PERMISSION)
+
+    def test_access_levels(self):
+        self.assertEqual(permissions.access_level_from_bits("0", owner=True), permissions.LEVEL_OWNER)
+        self.assertEqual(permissions.access_level_from_bits(str(permissions.ADMINISTRATOR)), permissions.LEVEL_ADMIN)
+        self.assertIsNone(permissions.access_level_from_bits("0"))
 
 
 # ---------------------------------------------------------------- Discord commands
@@ -238,8 +275,8 @@ class BotCommandAuthorizationTests(unittest.IsolatedAsyncioTestCase):
         from cogs.command_set_feed import CommandSetFeed
 
         for command in (CommandSetFeed.slash_set_feed, CommandDeleteFeed.slash_delete_feed):
-            perms = command.default_member_permissions
-            self.assertEqual(getattr(perms, "value", perms), nextcord.Permissions(manage_guild=True).value)
+            # Not hidden by default: feed manager roles are checked at run time.
+            self.assertIsNone(command.default_member_permissions)
             self.assertFalse(command.dm_permission)
 
 
@@ -283,6 +320,10 @@ class DashboardAuthorizationTests(unittest.TestCase):
         patch("web.app._bot_is_in_guild", return_value=True).start()
         patch("web.app._bot_channels", side_effect=lambda gid: [{"id": "c1", "name": "c1", "type": 0}] if gid == "g1" else []).start()
         self.resolve = patch("web.app._resolve_feed").start()
+        # Feed access panel lookups: never reach Discord from tests.
+        patch("web.app._bot_roles", return_value=[]).start()
+        patch("web.app._bot_members", return_value=[]).start()
+        patch("web.app._guild_member", return_value=None).start()
         self.addCleanup(patch.stopall)
 
     def client_for(self, persona):
@@ -379,6 +420,137 @@ class DashboardAuthorizationTests(unittest.TestCase):
             self.assertEqual(self.active_feeds("c1"), [f"{FEED_URL}?c1"])
         finally:
             UserBLL().set_active("u-manager", True)
+
+
+class DashboardFeedAccessTests(DashboardAuthorizationTests):
+    """Feed manager roles and users on the dashboard; reuses the fixtures above."""
+
+    GUILDS = dict(DashboardAuthorizationTests.GUILDS)
+    GUILDS["u-member"] = [{"id": "g1", "name": "G1", "owner": False, "permissions": "0"}]
+    GUILDS["u-admin"] = [{"id": "g1", "name": "G1", "owner": False, "permissions": "8"}]
+    MEMBERS = {
+        "u-member": {"user": {"id": "u-member", "username": "member", "global_name": "Mem"}, "roles": ["r1"]},
+        "111111111111111111": {"user": {"id": "111111111111111111", "username": "typed"}, "roles": []},
+        "222222222222222222": {"user": {"id": "222222222222222222", "username": "robot", "bot": True}, "roles": []},
+    }
+
+    def setUp(self):
+        super().setUp()
+        patch("web.app._bot_roles", return_value=[
+            {"id": "r1", "name": "Editors", "position": 2},
+            {"id": "r2", "name": "Mods", "position": 1}]).start()
+        self.guild_member = patch("web.app._guild_member", side_effect=lambda g, u: self.MEMBERS.get(u)).start()
+        self.bot_members = patch("web.app._bot_members", return_value=[
+            {"id": "u-member", "name": "Mem", "username": "member"}]).start()
+        self.set_access([], [])
+        self.addCleanup(self.set_access, [], [])
+
+    @staticmethod
+    def set_access(role_ids, user_ids):
+        from bll.server_bll import ServerBLL
+        ServerBLL().set_feed_access("g1", role_ids, user_ids)
+
+    @staticmethod
+    def saved():
+        from bll.server_bll import ServerBLL
+        return sorted(ServerBLL().get_feed_roles("g1")), sorted(ServerBLL().get_feed_users("g1"))
+
+    def post_access(self, client, **data):
+        return client.post("/guilds/g1/feed-access", data={"csrf_token": "tok", **data})
+
+    def assert_feed_manager(self, client):
+        response = client.get("/guilds/g1/feeds")
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn("/feed-access", response.get_data(as_text=True))  # no access settings
+        self.assertIn("role-feed_manager", client.get("/dashboard").get_data(as_text=True))
+
+    def test_member_with_configured_role_gets_feed_manager_access(self):
+        client = self.client_for("u-member")
+        self.assertEqual(client.get("/guilds/g1/feeds").status_code, 403)
+        self.set_access(["r1"], [])
+        self.assert_feed_manager(client)
+        delete = client.post("/guilds/g1/feeds/delete", data={
+            "csrf_token": "tok", "channel_id": "c1", "link_atom_feed": f"{FEED_URL}?c1"})
+        self.assertEqual(delete.status_code, 302)
+        self.assertEqual(self.active_feeds("c1"), [])
+        from bll.feed_bll import FeedBLL
+        from dto.feed_dto import FeedDTO
+        FeedBLL().insert_feed(FeedDTO("https://site.example/", f"{FEED_URL}?c1", "Feed c1", "", "", "", "c1"))
+
+    def test_member_granted_directly_gets_feed_manager_access(self):
+        self.set_access([], ["u-member"])
+        self.assert_feed_manager(self.client_for("u-member"))
+
+    def test_member_without_role_or_grant_stays_forbidden(self):
+        self.set_access(["r2"], ["someone-else"])
+        client = self.client_for("u-member")
+        self.assertEqual(set(self.feed_routes(client).values()), {403})
+
+    def test_feed_manager_cannot_change_access(self):
+        self.set_access(["r1"], [])
+        response = self.post_access(self.client_for("u-member"), role_ids=["r1", "r2"], user_ids=["u-member"])
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(self.saved(), (["r1"], []))
+
+    def test_admin_page_shows_pickers_with_suggestions_and_saved_chips(self):
+        self.set_access(["r2"], ["u-member"])
+        page = self.client_for("u-admin").get("/guilds/g1/feeds").get_data(as_text=True)
+        self.assertIn('list="role-options"', page)
+        self.assertIn('list="user-options"', page)
+        self.assertIn('<option value="Editors" data-id="r1">', page)
+        self.assertIn('<option value="Mem (@member)" data-id="u-member">', page)
+        self.assertIn('<input type="hidden" name="role_ids" value="r2">', page)
+        self.assertIn('<input type="hidden" name="user_ids" value="u-member">', page)
+
+    def test_admin_saves_many_roles_and_users_and_invalid_ones_are_dropped(self):
+        client = self.client_for("u-admin")
+        response = self.post_access(
+            client,
+            role_ids=["r1", "r2", "evil", "r1"],
+            user_ids=["u-member", "111111111111111111", "222222222222222222", "999999999999999999"],
+        )
+        self.assertEqual(response.status_code, 302)
+        # Bots and non-members are skipped; a typed ID of a real member is kept.
+        self.assertEqual(self.saved(), (["r1", "r2"], ["111111111111111111", "u-member"]))
+
+    def test_admin_can_clear_everything(self):
+        self.set_access(["r1"], ["u-member"])
+        self.post_access(self.client_for("u-admin"))
+        self.assertEqual(self.saved(), ([], []))
+
+    def test_typed_id_works_without_member_list(self):
+        self.bot_members.side_effect = __import__("requests").HTTPError("403 missing intent")
+        client = self.client_for("u-admin")
+        page = client.get("/guilds/g1/feeds")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn("Server Members Intent", page.get_data(as_text=True))
+        self.post_access(client, user_ids=["111111111111111111"])
+        self.assertEqual(self.saved(), ([], ["111111111111111111"]))
+
+    def test_feed_access_requires_csrf_and_login(self):
+        client = self.client_for("u-admin")
+        self.assertEqual(client.post("/guilds/g1/feed-access", data={"role_ids": ["r1"]}).status_code, 400)
+        self.assertEqual(self.app.test_client().post("/guilds/g1/feed-access").status_code, 302)
+        self.assertEqual(self.saved(), ([], []))
+
+    def test_owner_and_admin_labels(self):
+        self.assertIn("role-admin", self.client_for("u-admin").get("/dashboard").get_data(as_text=True))
+
+
+class FeedUserGrantBotTests(unittest.TestCase):
+    """Bot commands honour users granted feed management directly."""
+
+    def test_granted_user_allowed_only_in_that_server(self):
+        from bll.server_bll import ServerBLL
+        w = World()
+        member = make_member(7, w.guild_a, send_messages=True)
+        w.guild_a.get_member.side_effect = lambda uid: {7: member}.get(uid)
+        self.addCleanup(ServerBLL().set_feed_access, "100", [], [])
+        self.addCleanup(ServerBLL().set_feed_access, "200", [], [])
+        ServerBLL().set_feed_access("200", [], ["7"])
+        self.assertEqual(feed_change_denial(w.guild_a, member, w.channel_a), MISSING_PERMISSION)
+        ServerBLL().set_feed_access("100", [], ["7"])
+        self.assertIsNone(feed_change_denial(w.guild_a, member, w.channel_a))
 
 
 if __name__ == "__main__":

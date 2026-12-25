@@ -24,6 +24,7 @@
               <a class="guild-row-main" href="{{ url_for('guild_feeds', guild_id=guild.id) }}">
                 <span class="guild-avatar">{% if guild.icon %}<img src="https://cdn.discordapp.com/icons/{{ guild.id }}/{{ guild.icon }}.png?size=96" alt="">{% else %}{{ guild.name[:1]|upper }}{% endif %}</span>
                 <span class="guild-info"><b>{{ guild.name }}</b><small>{{ _('Quản lý nguồn RSS/Atom') }}</small></span>
+                <span class="role-badge role-{{ guild.level }}">{% if guild.level == 'owner' %}{{ _('Chủ server') }}{% elif guild.level == 'admin' %}{{ _('Quản trị viên') }}{% else %}{{ _('Quản lý feed') }}{% endif %}</span>
                 {% if guild.bot_invited is sameas false %}
                   <span class="guild-status guild-status-missing">{{ _('Chưa mời bot') }}</span>
                 {% elif guild.bot_invited is sameas true %}

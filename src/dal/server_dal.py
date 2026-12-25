@@ -59,6 +59,20 @@ class ServerDAL(BaseDAL):
                 self.cursor.execute(
                     "ALTER TABLE tbl_server ADD COLUMN owner_discord_id TEXT"
                 )
+            self.cursor.execute('''
+            CREATE TABLE IF NOT EXISTS tbl_server_feed_role(
+                server_id TEXT NOT NULL,
+                role_id TEXT NOT NULL,
+                PRIMARY KEY (server_id, role_id)
+            )
+            ''')
+            self.cursor.execute('''
+            CREATE TABLE IF NOT EXISTS tbl_server_feed_user(
+                server_id TEXT NOT NULL,
+                discord_id TEXT NOT NULL,
+                PRIMARY KEY (server_id, discord_id)
+            )
+            ''')
             self.connection.commit()
             logger.info(f"Table 'tbl_server' created successfully.")
         except sqlite3.Error as e:
@@ -183,6 +197,79 @@ class ServerDAL(BaseDAL):
             return self.cursor.rowcount > 0
         except sqlite3.Error as e:
             logger.error(f"Error setting owner of server {server_id}: {e}")
+            return False
+        finally:
+            self.close_connection()
+
+    def get_feed_roles(self, server_id: str) -> List[str]:
+        """Role IDs whose members may manage this server's feeds."""
+        self.open_connection()
+        try:
+            self.cursor.execute(
+                "SELECT role_id FROM tbl_server_feed_role WHERE server_id = ?", (server_id,)
+            )
+            return [row[0] for row in self.cursor.fetchall()]
+        except sqlite3.Error as e:
+            logger.error(f"Error fetching feed roles of server {server_id}: {e}")
+            return []
+        finally:
+            self.close_connection()
+
+    def set_feed_roles(self, server_id: str, role_ids: List[str]) -> bool:
+        """Replace the feed-manager roles of a server."""
+        self.open_connection()
+        try:
+            with self.connection:
+                self.cursor.execute(
+                    "DELETE FROM tbl_server_feed_role WHERE server_id = ?", (server_id,)
+                )
+                self.cursor.executemany(
+                    "INSERT OR IGNORE INTO tbl_server_feed_role (server_id, role_id) VALUES (?, ?)",
+                    [(server_id, str(role_id)) for role_id in role_ids],
+                )
+            return True
+        except sqlite3.Error as e:
+            logger.error(f"Error setting feed roles of server {server_id}: {e}")
+            return False
+        finally:
+            self.close_connection()
+
+    def get_feed_users(self, server_id: str) -> List[str]:
+        """Discord user IDs allowed to manage this server's feeds."""
+        self.open_connection()
+        try:
+            self.cursor.execute(
+                "SELECT discord_id FROM tbl_server_feed_user WHERE server_id = ?", (server_id,)
+            )
+            return [row[0] for row in self.cursor.fetchall()]
+        except sqlite3.Error as e:
+            logger.error(f"Error fetching feed users of server {server_id}: {e}")
+            return []
+        finally:
+            self.close_connection()
+
+    def set_feed_access(self, server_id: str, role_ids: List[str], user_ids: List[str]) -> bool:
+        """Replace both the feed-manager roles and users of a server in one transaction."""
+        self.open_connection()
+        try:
+            with self.connection:
+                self.cursor.execute(
+                    "DELETE FROM tbl_server_feed_role WHERE server_id = ?", (server_id,)
+                )
+                self.cursor.execute(
+                    "DELETE FROM tbl_server_feed_user WHERE server_id = ?", (server_id,)
+                )
+                self.cursor.executemany(
+                    "INSERT OR IGNORE INTO tbl_server_feed_role (server_id, role_id) VALUES (?, ?)",
+                    [(server_id, str(role_id)) for role_id in role_ids],
+                )
+                self.cursor.executemany(
+                    "INSERT OR IGNORE INTO tbl_server_feed_user (server_id, discord_id) VALUES (?, ?)",
+                    [(server_id, str(user_id)) for user_id in user_ids],
+                )
+            return True
+        except sqlite3.Error as e:
+            logger.error(f"Error setting feed access of server {server_id}: {e}")
             return False
         finally:
             self.close_connection()

@@ -473,3 +473,14 @@ details.user-menu summary::-webkit-details-marker { display: none; }
   .stat-grid, .admin-nav-grid { grid-template-columns: 1fr; }
   .brand-light { display: none; }
 }
+
+.role-badge { display: inline-block; padding: 4px 8px; border-radius: 6px; font-size: 9px; font-weight: 700; white-space: nowrap; margin-right: 6px; }
+.role-owner { background: rgba(245, 190, 94, .12); color: #f0c77e; }
+.role-admin { background: rgba(167, 139, 250, .14); color: #c4b5fd; }
+.role-feed_manager { background: rgba(110, 231, 183, .1); color: #75deb4; }
+.multi-picker { display: flex; flex-direction: column; gap: 8px; }
+.picker-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.picker-chips:empty { display: none; }
+.picker-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 6px 4px 10px; border-radius: 999px; background: rgba(167, 139, 250, .14); color: #c4b5fd; font-size: 12px; }
+.picker-remove { border: 0; background: transparent; color: inherit; cursor: pointer; font-size: 14px; line-height: 1; padding: 0 4px; }
+.picker-remove:hover { color: #fff; }
