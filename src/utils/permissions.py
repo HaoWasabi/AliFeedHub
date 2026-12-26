@@ -33,6 +33,17 @@ def access_level_from_bits(permissions, owner: bool = False):
     return LEVEL_ADMIN if bits & FEED_MANAGER_PERMISSIONS else None
 
 
+BILLING_LEVELS = (LEVEL_OWNER, LEVEL_ADMIN, LEVEL_FEED_MANAGER)
+
+
+def can_manage_billing(level) -> bool:
+    """Anyone who can manage the server's feeds may subscribe, change or cancel its plan.
+
+    Single place to tighten the rule (e.g. owner only) if the policy changes.
+    """
+    return level in BILLING_LEVELS
+
+
 def can_manage_feeds_from_bits(permissions, owner: bool = False) -> bool:
     """Dashboard: decide from the `permissions` / `owner` fields of /users/@me/guilds."""
     return access_level_from_bits(permissions, owner) is not None

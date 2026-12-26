@@ -18,7 +18,7 @@
       {% for promo in promotions %}
         <tr>
           <td class="cell-primary"><span class="feed-title">{{ promo.name }}</span><small>{{ promo.code }}</small></td>
-          <td data-label="{{ _('Giảm') }}">{{ promo.discount_percent }}%</td>
+          <td data-label="{{ _('Giảm') }}">{{ _('Chưa áp dụng (tạm tắt)') }}</td>
           <td data-label="{{ _('Thời gian') }}">{{ promo.start_date or '…' }} → {{ promo.end_date or '…' }}</td>
           <td data-label="{{ _('Hiệu lực') }}">{% include "admin/_promo_period.html" %}</td>
           <td data-label="{{ _('Trạng thái') }}">{% if promo.is_active == 1 %}<span class="active-pill">{{ _('Đang hiện') }}</span>{% else %}<span class="status-label">{{ _('Đã ẩn') }}</span>{% endif %}</td>

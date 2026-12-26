@@ -1,8 +1,6 @@
 {% extends "base.html" %}
 {% block title %}{{ _('Dashboard') }} — Ali Feed Hub{% endblock %}
 {% block content %}
-{% set plan_name = subscription.get_plan_code()|capitalize if subscription else "Free" %}
-{% set plan_status = _(subscription.get_status()|capitalize) if subscription else _("Active") %}
 <section class="page-shell">
   <div class="page-heading">
     <div><span class="eyebrow">{{ _('WORKSPACE') }}</span><h1>{{ _('Chào {name}', name=current_user.username) }}</h1><p>{{ _('Quản lý các server và nguồn tin RSS/Atom của bạn.') }}</p></div>
@@ -11,7 +9,7 @@
   <div class="metric-grid">
     <article class="metric-card"><span>{{ _('SERVER CÓ QUYỀN QUẢN TRỊ') }}</span><strong>{{ guilds|length }}</strong><small>{{ _('Được xác thực từ Discord') }}</small></article>
     <article class="metric-card"><span>{{ _('FEED ĐANG HOẠT ĐỘNG') }}</span><strong>{{ feeds|length }}</strong><small>{{ _('Được gửi qua bot') }}</small></article>
-    <article class="metric-card"><span>{{ _('GÓI HIỆN TẠI') }}</span><strong>{{ plan_name }}</strong><small>{{ plan_status }}</small></article>
+    <article class="metric-card"><span>{{ _('GÓI DỊCH VỤ') }}</span><strong><a href="{{ url_for('billing') }}">{{ _('Theo server') }}</a></strong><small>{{ _('Mỗi server có gói riêng') }}</small></article>
   </div>
 
   <div class="content-grid">

@@ -18,7 +18,6 @@ os.environ["DISCORD_CLIENT_SECRET"] = "secret"
 from bll.admin_bll import AdminBLL
 from bll.plan_bll import PlanBLL
 from bll.promotion_bll import PromotionBLL
-from bll.subscription_bll import SubscriptionBLL
 from bll.user_bll import UserBLL
 from dto.user_dto import UserDTO
 from web.app import app
@@ -58,7 +57,6 @@ class BusinessTests(unittest.TestCase):
 
     def new_user(self, discord_id):
         UserBLL().save_user(UserDTO(discord_id, f"user{discord_id}"))
-        SubscriptionBLL().ensure_free_plan(discord_id)
 
     # ---- access control
     def test_admin_post_without_csrf_rejected(self):
@@ -111,45 +109,6 @@ class BusinessTests(unittest.TestCase):
         UserBLL().save_user(UserDTO("201", "renamed"))
         self.assertFalse(UserBLL().get_user("201").is_active())
 
-    # ---- subscription workflow
-    def test_pro_request_approve_and_reject(self):
-        self.new_user("300")
-        self.new_user("301")
-        for uid in ("300", "301"):
-            SubscriptionBLL().request_pro_plan(uid)
-        token = self.admin_login()
-        self.client.post("/admin/users/300/subscription",
-                         data={"csrf_token": token, "action": "approve"})
-        self.client.post("/admin/users/301/subscription",
-                         data={"csrf_token": token, "action": "reject"})
-        approved = SubscriptionBLL().get_subscription("300")
-        rejected = SubscriptionBLL().get_subscription("301")
-        self.assertEqual((approved.get_plan_code(), approved.get_status()), ("pro", "active"))
-        self.assertEqual((rejected.get_plan_code(), rejected.get_status()), ("free", "active"))
-
-    def test_approve_without_pending_request_is_rejected(self):
-        self.new_user("302")
-        token = self.admin_login()
-        response = self.client.post("/admin/users/302/subscription",
-                                    data={"csrf_token": token, "action": "approve"})
-        self.assertEqual(response.status_code, 400)
-        self.assertEqual(SubscriptionBLL().get_subscription("302").get_plan_code(), "free")
-
-    def test_hidden_pro_plan_blocks_upgrade_requests(self):
-        self.new_user("303")
-        PlanBLL().set_active("pro", False)
-        try:
-            with self.client.session_transaction() as sess:
-                sess["user"] = {"discord_id": "303", "username": "u"}
-                sess["auth_session_id"] = "x"
-                sess["csrf_token"] = "t"
-            with patch("web.app._current_oauth_session", return_value={"access_token": "t"}):
-                self.client.post("/billing", data={"csrf_token": "t", "plan_code": "pro"})
-            self.assertEqual(SubscriptionBLL().get_subscription("303").get_status(), "active")
-            self.assertEqual(SubscriptionBLL().get_subscription("303").get_plan_code(), "free")
-        finally:
-            PlanBLL().set_active("pro", True)
-
     # ---- validation
     def test_plan_validation(self):
         token = self.admin_login()
@@ -173,15 +132,24 @@ class BusinessTests(unittest.TestCase):
         token = self.admin_login()
         bad_forms = [
             {"code": "A", "name": "short"},
-            {"code": "OVER", "name": "x", "discount_percent": "101"},
-            {"code": "NEG", "name": "x", "discount_percent": "-5"},
             {"code": "DATES", "name": "x", "start_date": "2026-05-02", "end_date": "2026-05-01"},
             {"code": "BADDATE", "name": "x", "start_date": "02/05/2026"},
         ]
         for form in bad_forms:
             self.client.post("/admin/promotions/new", data={"csrf_token": token, **form})
-        for code in ("A", "OVER", "NEG", "DATES", "BADDATE"):
+        for code in ("A", "DATES", "BADDATE"):
             self.assertIsNone(PromotionBLL().get_promotion(code), code)
+
+    def test_promotion_discount_is_disabled(self):
+        # Discounts stay off until a PayPal-verified discount flow exists:
+        # a submitted discount_percent is ignored, on create and on edit.
+        token = self.admin_login()
+        self.client.post("/admin/promotions/new", data={
+            "csrf_token": token, "code": "HALF", "name": "x", "discount_percent": "50"})
+        self.assertEqual(PromotionBLL().get_promotion("HALF").discount_percent, 0)
+        self.client.post("/admin/promotions/HALF", data={
+            "csrf_token": token, "name": "x", "discount_percent": "90"})
+        self.assertEqual(PromotionBLL().get_promotion("HALF").discount_percent, 0)
 
     def test_duplicate_admin_and_short_password_rejected(self):
         token = self.admin_login()

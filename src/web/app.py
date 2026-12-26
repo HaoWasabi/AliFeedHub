@@ -17,6 +17,7 @@ import requests
 from cryptography.fernet import Fernet, InvalidToken
 from dotenv import load_dotenv
 from flask import (
+    jsonify,
     Flask,
     abort,
     flash,
@@ -36,10 +37,15 @@ from bll.quota_bll import QuotaBLL
 from bll.promotion_bll import PromotionBLL
 from bll.server_bll import ServerBLL
 from bll.stats_bll import StatsBLL
-from bll.subscription_bll import SubscriptionBLL
+from bll.legacy_plan_bll import GRACE_DAYS, MAX_EXTENSION_DAYS, LegacyPlanBLL
+from bll.server_subscription_bll import (
+    BillingError, ServerSubscriptionBLL, downgrade_enabled, upgrade_enabled,
+)
+from services.paypal_client import PayPalClient, PayPalError
 from bll.user_bll import UserBLL
 from dal.oauth_session_dal import OAuthSessionDAL
 from utils.permissions import (
+    can_manage_billing,
     LEVEL_ADMIN,
     LEVEL_FEED_MANAGER,
     LEVEL_OWNER,
@@ -729,8 +735,6 @@ def discord_callback():
         if saved_user and not saved_user.is_active():
             flash(_t("Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản trị viên."), "error")
             return redirect(url_for("index"))
-        if not SubscriptionBLL().ensure_free_plan(discord_id):
-            raise RuntimeError(_t("Không thể khởi tạo gói tài khoản."))
         if not UserBLL().record_login(discord_id):
             raise RuntimeError(_t("Không thể lưu lịch sử đăng nhập."))
 
@@ -832,7 +836,6 @@ def dashboard():
                     link_atom_feed=feed.get_link_atom_feed(),
                 ),
             })
-    subscription = SubscriptionBLL().get_subscription(session["user"]["discord_id"])
     recent_entries = EntryBLL().get_recent_entries_by_channel_ids(
         list(channels.keys()),
         limit=5,
@@ -856,7 +859,6 @@ def dashboard():
         guilds=guilds,
         feeds=feed_rows,
         recent_entries=recent_entry_rows,
-        subscription=subscription,
     )
 
 
@@ -886,21 +888,19 @@ def guild_feeds(guild_id: str):
             source_url = _validate_feed_url(request.form.get("feed_url", ""))
             feed_dto, resolved_url = _resolve_feed(source_url)
             _ensure_active_server_channel(guild, selected_channel)
-            denial = QuotaBLL().check_can_add_feed(
-                session["user"]["discord_id"], guild_id
-            )
-            if denial:
-                noun = _t("server") if denial.kind == "servers" else _t("feed")
-                raise ValueError(_t(
-                    "Gói {plan} chỉ cho phép tối đa {limit} {noun}. Hãy nâng cấp gói hoặc xóa bớt trước khi thêm.",
-                    plan=denial.plan_name, limit=denial.limit, noun=noun,
-                ))
             feed_dto.set_channel_id(channel_id)
-            result = FeedBLL().insert_feed(feed_dto)
-            if result:
+            result, denial = QuotaBLL().add_feed(feed_dto, guild_id)
+            if denial:
+                raise ValueError(_t(
+                    "Gói {plan} của server này chỉ cho phép tối đa {limit} feed đang hoạt động. Các feed hiện có vẫn chạy bình thường. Hãy nâng cấp gói của server tại trang Gói dịch vụ hoặc xóa bớt một feed trước khi thêm.",
+                    plan=denial.plan_name, limit=denial.limit,
+                ))
+            if result == "ok":
                 flash(_t("Đã thêm nguồn {title} vào #{channel}.", title=feed_dto.get_title_feed(), channel=selected_channel['name']), "success")
-            else:
+            elif result == "exists":
                 flash(_t("Nguồn này đã được đăng ký và đang hoạt động trong channel."), "warning")
+            else:
+                flash(_t("Không thể lưu nguồn tin."), "error")
         except (ValueError, RuntimeError, requests.RequestException) as error:
             logger.exception("Unable to add feed for guild %s", guild_id)
             flash(str(error), "error")
@@ -1132,70 +1132,199 @@ def delete_feed(guild_id: str):
     return redirect(url_for("guild_feeds", guild_id=guild_id))
 
 
-@app.route("/billing", methods=["GET", "POST"])
+@app.route("/billing")
 def billing():
     login_redirect = _login_required()
     if login_redirect:
         return login_redirect
-    discord_id = session["user"]["discord_id"]
-    subscription_bll = SubscriptionBLL()
-    subscription_bll.ensure_free_plan(discord_id)
+    try:
+        guilds = _admin_guilds()
+    except requests.RequestException:
+        logger.exception("Unable to load guilds for billing")
+        flash(_t("Không thể tải danh sách server từ Discord."), "error")
+        guilds = []
+    quota, subscriptions = QuotaBLL(), ServerSubscriptionBLL()
+    rows = []
+    for guild in guilds:
+        if not can_manage_billing(guild["level"]):
+            continue
+        subscription = subscriptions.get(guild["id"])
+        rows.append({
+            "guild": guild,
+            "plan": quota.effective_plan(guild["id"]),
+            "status": subscription.display_status() if subscription else None,
+        })
+    return render_template("billing.html", rows=rows)
+
+
+def _billing_message(error: BillingError) -> str:
+    messages = {
+        "not_configured": _t("Thanh toán PayPal chưa được cấu hình. Hãy liên hệ quản trị viên."),
+        "plan_unavailable": _t("Gói này hiện không mở đăng ký."),
+        "already_subscribed": _t("Server này đã có gói đang hoạt động. Hãy dùng chức năng đổi gói."),
+        "no_active_subscription": _t("Server này không có gói trả phí đang hoạt động."),
+        "same_plan": _t("Server đang dùng gói này."),
+        "paypal_error": _t("PayPal không xử lý được yêu cầu. Hãy thử lại sau."),
+        "subscription_suspended": _t("Subscription của server đang bị PayPal tạm ngưng. Hãy cập nhật thanh toán trong PayPal hoặc hủy gia hạn trước khi đăng ký gói mới."),
+        "current_plan_running": _t("Gói đã hủy gia hạn vẫn còn hiệu lực đến {date}. Bạn có thể đăng ký gói mới sau thời điểm đó.", date=error.detail),
+        "upgrade_unavailable": _t("Nâng gói chưa được mở. Cần xác minh trên PayPal Sandbox cách tính khoản chênh lệch trước khi bật."),
+        "downgrade_unavailable": _t("Hạ gói chưa được mở. Cần xác minh trên PayPal Sandbox rằng giá mới chỉ áp dụng từ kỳ gia hạn tiếp theo."),
+        "production_not_ready": _t("Chưa thể bắt đầu: thanh toán production chưa sẵn sàng."),
+        "reason_required": _t("Cần nhập lý do gia hạn."),
+        "reason_too_long": _t("Lý do tối đa 500 ký tự."),
+        "invalid_days": _t("Số ngày gia hạn phải từ 1 đến {max}.", max=MAX_EXTENSION_DAYS),
+        "not_legacy": _t("Server này không có gói chuyển tiếp."),
+        "transition_not_started": _t("Thời gian chuyển tiếp chưa bắt đầu nên chưa có hạn để gia hạn."),
+        "concurrent_change": _t("Hạn vừa được thay đổi bởi thao tác khác. Hãy tải lại trang."),
+    }
+    return messages.get(error.code, _t("Không thể xử lý yêu cầu thanh toán."))
+
+
+def _plan_actions(guild_id: str, plans, subscription, in_force_code: str, configured: bool) -> dict:
+    """What the billing page offers for each plan. The backend enforces the same rules."""
+    subscriptions = ServerSubscriptionBLL()
+    paid = bool(subscription and subscription.paypal_subscription_id)
+    actions = {}
+    for plan in plans:
+        if plan.plan_code == in_force_code:
+            actions[plan.plan_code] = "current"
+        elif plan.plan_code == "free":
+            actions[plan.plan_code] = "default"
+        elif not plan.is_purchasable() or not configured:
+            actions[plan.plan_code] = "closed"
+        elif paid and subscription.status == "active":
+            direction = subscriptions.change_direction(guild_id, plan.plan_code)
+            if direction == "upgrade":
+                actions[plan.plan_code] = "upgrade" if upgrade_enabled() else "upgrade_off"
+            elif direction == "downgrade":
+                actions[plan.plan_code] = "downgrade" if downgrade_enabled() else "downgrade_off"
+            else:
+                actions[plan.plan_code] = "closed"
+        elif paid and subscription.status == "past_due":
+            actions[plan.plan_code] = "blocked_past_due"
+        elif paid and subscription.status == "suspended":
+            actions[plan.plan_code] = "blocked_suspended"
+        elif paid and subscription.status == "cancelled" and subscription.is_entitled():
+            actions[plan.plan_code] = "blocked_running"
+        else:
+            actions[plan.plan_code] = "subscribe"
+    return actions
+
+
+@app.route("/guilds/<guild_id>/billing", methods=["GET", "POST"])
+def guild_billing(guild_id: str):
+    login_redirect = _login_required()
+    if login_redirect:
+        return login_redirect
+    try:
+        guild = _authorized_guild(guild_id)
+    except requests.RequestException:
+        logger.exception("Unable to verify access to guild %s", guild_id)
+        flash(_t("Không thể xác minh quyền với Discord. Hãy thử lại."), "error")
+        return redirect(url_for("billing"))
+    if not can_manage_billing(guild["level"]):
+        abort(403, description=_t("Bạn không có quyền quản lý gói của server này."))
+    subscriptions = ServerSubscriptionBLL()
+    here = url_for("guild_billing", guild_id=guild_id, _external=True)
     if request.method == "POST":
         _validate_csrf()
-        current = subscription_bll.get_subscription(discord_id)
-        if request.form.get("action") == "cancel":
-            # The user withdraws their pending request and keeps the plan in effect.
-            if current and current.get_status() == "pending" and subscription_bll.resolve_request(
-                discord_id, approve=False
-            ):
-                flash(_t("Đã hủy yêu cầu đăng ký gói."), "success")
-            else:
-                flash(_t("Không có yêu cầu nào đang chờ xử lý."), "warning")
-            return redirect(url_for("billing"))
+        action = request.form.get("action", "")
+        # Only the plan *code* is read from the form; price and PayPal ids come from the catalog.
         plan_code = request.form.get("plan_code", "").strip().lower()
-        plan = PlanBLL().get_plan(plan_code) if plan_code else None
-        if not plan or plan.plan_code == "free":
-            abort(400, description=_t("Gói đăng ký không hợp lệ."))
-        if plan.is_active != 1:
-            flash(_t("Gói {plan} hiện không mở đăng ký.", plan=plan.name), "warning")
-            return redirect(url_for("billing"))
-        if QuotaBLL().effective_plan(discord_id).plan_code == plan.plan_code:
-            # Also covers a pending user re-requesting the plan they still use.
-            flash(_t("Bạn đang dùng gói {plan}.", plan=plan.name), "warning")
-            return redirect(url_for("billing"))
-        if current and current.get_status() == "pending" and current.get_plan_code() == plan.plan_code:
-            flash(_t("Yêu cầu gói {plan} đang chờ xử lý.", plan=plan.name), "warning")
-            return redirect(url_for("billing"))
-        if subscription_bll.request_plan(discord_id, plan.plan_code):
-            flash(_t("Đã ghi nhận yêu cầu gói {plan}. Thanh toán trực tuyến chưa được bật.", plan=plan.name), "success")
-        else:
-            flash(_t("Không thể lưu yêu cầu đăng ký gói."), "error")
-        return redirect(url_for("billing"))
+        return_url = url_for("guild_billing_return", guild_id=guild_id, _external=True)
+        try:
+            if action == "subscribe":
+                target = subscriptions.start_subscription(
+                    guild_id, plan_code, session["user"]["discord_id"], return_url, here)
+            elif action == "change":
+                target = subscriptions.change_plan(guild_id, plan_code, return_url, here)
+            elif action == "cancel":
+                subscriptions.cancel(guild_id)
+                flash(_t("Đã hủy gia hạn. Gói vẫn có hiệu lực đến hết chu kỳ đã thanh toán."), "success")
+                target = ""
+            else:
+                abort(400, description=_t("Thao tác không hợp lệ."))
+        except BillingError as error:
+            flash(_billing_message(error), "error")
+            return redirect(url_for("guild_billing", guild_id=guild_id))
+        return redirect(target or url_for("guild_billing", guild_id=guild_id))
+
+    subscription = subscriptions.get(guild_id)
+    usage = QuotaBLL().usage(guild_id)
     plans = [plan for plan in PlanBLL().get_all_plans() if plan.is_active == 1]
-    subscription = subscription_bll.get_subscription(discord_id)
-    usage = QuotaBLL().usage(discord_id)
-    # A user keeps seeing their own plan even if an admin has hidden it.
     if not any(plan.plan_code == usage.plan.plan_code for plan in plans):
         plans.insert(0, usage.plan)
-    # ...and the plan they are waiting for, so the pending status and cancel button stay visible.
-    if subscription and subscription.get_status() == "pending" and not any(
-        plan.plan_code == subscription.get_plan_code() for plan in plans
-    ):
-        requested = PlanBLL().get_plan(subscription.get_plan_code())
-        if requested:
-            plans.append(requested)
+    configured = PayPalClient.is_configured()
+    plan_bll = PlanBLL()
     return render_template(
-        "billing.html",
-        subscription=subscription,
+        "guild_billing.html",
+        guild=guild,
         plans=plans,
         usage=usage,
-        pro_available=_plan_available("pro"),
+        subscription=subscription,
+        status=subscription.display_status() if subscription else None,
+        entitled=bool(subscription and subscription.is_entitled()),
+        configured=configured,
+        actions=_plan_actions(guild_id, plans, subscription, usage.plan.plan_code, configured),
+        pending_plan=plan_bll.get_plan(subscription.pending_plan_code)
+        if subscription and subscription.pending_plan_code else None,
+        scheduled_plan=plan_bll.get_plan(subscription.scheduled_plan_code)
+        if subscription and subscription.scheduled_plan_code else None,
+        legacy_plan=plan_bll.get_plan(subscription.plan_code)
+        if subscription and subscription.is_legacy else None,
+        grace_days=GRACE_DAYS,
     )
 
 
-def _plan_available(plan_code: str) -> bool:
-    plan = PlanBLL().get_plan(plan_code)
-    return bool(plan and plan.is_active == 1)
+@app.route("/guilds/<guild_id>/billing/return")
+def guild_billing_return(guild_id: str):
+    """Landing page after PayPal approval. It only asks PayPal for the real state."""
+    login_redirect = _login_required()
+    if login_redirect:
+        return login_redirect
+    guild = _authorized_guild(guild_id)
+    if not can_manage_billing(guild["level"]):
+        abort(403, description=_t("Bạn không có quyền quản lý gói của server này."))
+    subscriptions = ServerSubscriptionBLL()
+    current = subscriptions.get(guild_id)
+    paypal_id = request.args.get("subscription_id") or (
+        current.paypal_subscription_id if current else None)
+    if not paypal_id:
+        abort(400)
+    try:
+        subscriptions.sync_billing_return(guild_id, paypal_id)
+    except (PayPalError, BillingError):
+        logger.exception("Could not confirm subscription for guild %s", guild_id)
+        flash(_t("Chưa xác nhận được thanh toán với PayPal. Trạng thái sẽ tự cập nhật khi PayPal báo về."), "warning")
+        return redirect(url_for("guild_billing", guild_id=guild_id))
+    updated = subscriptions.get(guild_id)
+    if updated and updated.is_entitled():
+        flash(_t("PayPal đã xác nhận. Gói của server đã được cập nhật."), "success")
+    else:
+        flash(_t("PayPal chưa xác nhận thanh toán. Gói sẽ được áp dụng sau khi PayPal xác nhận."), "warning")
+    return redirect(url_for("guild_billing", guild_id=guild_id))
+
+
+@app.route("/paypal/webhook", methods=["POST"])
+def paypal_webhook():
+    """PayPal server-to-server notifications. No session or CSRF: authenticated by signature."""
+    raw = request.get_data(cache=False)
+    if len(raw) > 262144:
+        return jsonify(error="too large"), 413
+    subscriptions = ServerSubscriptionBLL()
+    if not subscriptions.verify_webhook(request.headers, raw):
+        logger.warning("Rejected PayPal webhook with an invalid signature.")
+        return jsonify(error="invalid signature"), 400
+    try:
+        event = json.loads(raw)
+        outcome = subscriptions.handle_event(event)
+    except (ValueError, BillingError):
+        return jsonify(error="invalid event"), 400
+    except PayPalError:
+        # Not recorded as processed: PayPal retries non-2xx responses.
+        logger.exception("PayPal webhook could not be processed yet")
+        return jsonify(error="retry"), 500
+    return jsonify(status=outcome), 200
 
 
 @app.errorhandler(400)
@@ -1355,6 +1484,57 @@ def admin_home():
     return render_template("admin/home.html", stats=StatsBLL().get_dashboard())
 
 
+@app.route("/admin/billing", methods=["GET", "POST"])
+def admin_billing():
+    """Legacy plan transition: start the 60-day window, extend one server with a reason."""
+    redirect_response = _admin_required()
+    if redirect_response:
+        return redirect_response
+    legacy = LegacyPlanBLL()
+    actor = f"admin:{session.get('admin')}"
+    if request.method == "POST":
+        _validate_csrf()
+        action = request.form.get("action", "")
+        try:
+            if action == "start_transition":
+                started = legacy.start_transition(actor)
+                flash(_t("Thời gian chuyển tiếp bắt đầu từ {date}.", date=started), "success")
+            elif action == "extend":
+                try:
+                    days = int(request.form.get("days", ""))
+                except ValueError:
+                    raise BillingError("invalid_days")
+                deadline = legacy.extend(
+                    request.form.get("server_id", ""), days, request.form.get("reason", ""), actor)
+                flash(_t("Đã gia hạn đến {date}.", date=deadline), "success")
+            else:
+                abort(400, description=_t("Thao tác không hợp lệ."))
+        except BillingError as error:
+            flash(_billing_message(error), "error")
+        return redirect(url_for("admin_billing"))
+    server_bll = ServerBLL()
+    rows = []
+    for subscription in legacy.list_legacy():
+        server = server_bll.get_server_by_server_id(subscription.server_id)
+        rows.append({
+            "subscription": subscription,
+            "server_name": server.get_server_name() if server else subscription.server_id,
+            "status": subscription.display_status(),
+        })
+    return render_template(
+        "admin/billing.html",
+        started_at=legacy.transition_started_at(),
+        blockers=legacy.production_blockers(),
+        rows=rows,
+        audit=legacy.audit_log(),
+        grace_days=GRACE_DAYS,
+        max_days=MAX_EXTENSION_DAYS,
+        plan_names={plan.plan_code: plan.name for plan in PlanBLL().get_all_plans()},
+        upgrade_on=upgrade_enabled(),
+        downgrade_on=downgrade_enabled(),
+    )
+
+
 @app.route("/admin/account", methods=["GET", "POST"])
 def admin_account():
     redirect_response = _admin_required()
@@ -1393,25 +1573,11 @@ def admin_users():
     if redirect_response:
         return redirect_response
     query = request.args.get("q", "").strip()
-    pending_only = request.args.get("status") == "pending"
-    subscriptions = SubscriptionBLL().get_all_subscriptions()
     users = [
         user for user in UserBLL().get_all_users()
         if _matches(query, user.get_discord_id(), user.get_username(), user.get_global_name())
-        and (not pending_only or (
-            user.get_discord_id() in subscriptions
-            and subscriptions[user.get_discord_id()].get_status() == "pending"
-        ))
     ]
-    pending_count = sum(1 for sub in subscriptions.values() if sub.get_status() == "pending")
-    return render_template(
-        "admin/users.html", users=users, q=query, subscriptions=subscriptions,
-        plan_names=_plan_names(), pending_only=pending_only, pending_count=pending_count,
-    )
-
-
-def _plan_names() -> dict:
-    return {plan.plan_code: plan.name for plan in PlanBLL().get_all_plans()}
+    return render_template("admin/users.html", users=users, q=query)
 
 
 @app.route("/admin/users/<discord_id>")
@@ -1425,9 +1591,6 @@ def admin_user_detail(discord_id: str):
     return render_template(
         "admin/user_detail.html",
         user=user,
-        subscription=SubscriptionBLL().get_subscription(discord_id),
-        effective_plan=QuotaBLL().effective_plan(discord_id),
-        plan_names=_plan_names(),
         logins=UserBLL().get_login_history(discord_id),
     )
 
@@ -1457,29 +1620,6 @@ def _revoke_user_sessions(discord_id: str) -> None:
     with _oauth_sessions_lock:
         for auth_id in [k for k, v in _oauth_sessions.items() if v.get("discord_id") == discord_id]:
             _oauth_sessions.pop(auth_id, None)
-
-
-@app.route("/admin/users/<discord_id>/subscription", methods=["POST"])
-def admin_user_subscription(discord_id: str):
-    redirect_response = _admin_required()
-    if redirect_response:
-        return redirect_response
-    _validate_csrf()
-    subscription = SubscriptionBLL().get_subscription(discord_id)
-    if not subscription:
-        abort(404)
-    action = request.form.get("action")
-    if action == "approve" and subscription.get_status() == "pending":
-        ok = SubscriptionBLL().resolve_request(discord_id, approve=True)
-    elif action == "reject" and subscription.get_status() == "pending":
-        # Rejecting restores the plan the user had before the request.
-        ok = SubscriptionBLL().resolve_request(discord_id, approve=False)
-    elif action == "downgrade":
-        ok = SubscriptionBLL().set_status(discord_id, "free", "active")
-    else:
-        abort(400, description=_t("Thao tác không hợp lệ."))
-    flash(_t("Đã cập nhật gói của user.") if ok else _t("Không thể cập nhật gói."), "success" if ok else "error")
-    return redirect(url_for("admin_user_detail", discord_id=discord_id))
 
 
 @app.route("/admin/plans/new", methods=["GET", "POST"])
@@ -1526,24 +1666,43 @@ def _plan_from_form(form, require_code=False, code=None) -> PlanDTO:
         raise ValueError(_t("Tên gói không hợp lệ."))
     try:
         price = float(form.get("price", "0") or 0)
-        duration = int(form.get("duration_days", "0") or 0)
-        max_servers = int(form.get("max_servers", "0") or 0)
         max_feeds = int(form.get("max_feeds", "0") or 0)
         interval_minutes = int(form.get("update_interval_minutes", "0") or 0)
     except ValueError:
-        raise ValueError(_t("Giá, thời hạn và giới hạn phải là số."))
-    if not math.isfinite(price) or price > 1_000_000_000:
+        raise ValueError(_t("Giá và giới hạn phải là số."))
+    if not math.isfinite(price) or price > 1_000_000:
         raise ValueError(_t("Giá không hợp lệ."))
-    if price < 0 or duration < 0:
-        raise ValueError(_t("Giá và thời hạn không được âm."))
-    if min(max_servers, max_feeds, interval_minutes) < 0:
-        raise ValueError(_t("Giá và thời hạn không được âm."))
-    if max(max_servers, max_feeds) > 1_000_000 or interval_minutes > 525_600:
+    if price < 0 or min(max_feeds, interval_minutes) < 0:
+        raise ValueError(_t("Giá và giới hạn không được âm."))
+    if max_feeds > 1_000_000 or interval_minutes > 525_600:
         raise ValueError(_t("Giới hạn quá lớn."))
+    billing_interval = form.get("billing_interval", "").strip().upper()
+    if billing_interval not in ("", "MONTH", "YEAR"):
+        raise ValueError(_t("Chu kỳ thanh toán không hợp lệ."))
+    try:
+        interval_count = int(form.get("billing_interval_count", "1") or 1)
+    except ValueError:
+        raise ValueError(_t("Số tháng/năm mỗi kỳ phải là số nguyên."))
+    # PayPal allows 1-12 months or exactly 1 year per billing cycle.
+    if not 1 <= interval_count <= (1 if billing_interval == "YEAR" else 12):
+        raise ValueError(_t("Mỗi kỳ thanh toán phải từ 1 đến 12 tháng, hoặc đúng 1 năm."))
+    paypal_plan_id = form.get("paypal_plan_id", "").strip()
+    if paypal_plan_id and not re.fullmatch(r"[A-Za-z0-9_-]{5,64}", paypal_plan_id):
+        raise ValueError(_t("PayPal Plan ID không hợp lệ."))
+    if code == "free" and (price or paypal_plan_id):
+        raise ValueError(_t("Gói Free không thể có giá hoặc PayPal Plan ID."))
+    if paypal_plan_id and not (price > 0 and billing_interval):
+        raise ValueError(_t("Gói có PayPal Plan ID phải có giá lớn hơn 0 và chu kỳ thanh toán."))
+    if paypal_plan_id and any(
+        other.paypal_plan_id == paypal_plan_id and other.plan_code != code
+        for other in PlanBLL().get_all_plans()
+    ):
+        raise ValueError(_t("PayPal Plan ID đã được gói khác sử dụng."))
     return PlanDTO(
-        code, name, form.get("description", "").strip()[:500], price, duration,
-        max_servers=max_servers, max_feeds=max_feeds,
-        update_interval_seconds=interval_minutes * 60,
+        code, name, form.get("description", "").strip()[:500], round(price, 2), 0,
+        max_feeds=max_feeds, update_interval_seconds=interval_minutes * 60,
+        currency="USD", billing_interval=billing_interval, paypal_plan_id=paypal_plan_id,
+        billing_interval_count=interval_count,
     )
 
 
@@ -1623,19 +1782,16 @@ def admin_promotions():
     return render_template("admin/promotions.html", promotions=promotions, q=query)
 
 
-def _promotion_from_form(form, require_code=False, code=None) -> PromotionDTO:
+def _promotion_from_form(form, require_code=False, code=None, keep_discount=0) -> PromotionDTO:
+    """Discounts are disabled until a PayPal-verified discount flow exists: the
+    form's discount_percent is ignored and the stored value is kept unchanged."""
     code = (code or form.get("code", "")).strip().upper()
     name = form.get("name", "").strip()
     if require_code and not re.fullmatch(r"[A-Z0-9_-]{2,32}", code):
         raise ValueError(_t("Mã khuyến mãi chỉ gồm chữ, số, '-' hoặc '_' (2-32 ký tự)."))
     if not name or len(name) > 100:
         raise ValueError(_t("Tên khuyến mãi không hợp lệ."))
-    try:
-        percent = int(form.get("discount_percent", "0") or 0)
-    except ValueError:
-        raise ValueError(_t("Phần trăm giảm phải là số nguyên."))
-    if not 0 <= percent <= 100:
-        raise ValueError(_t("Phần trăm giảm phải từ 0 đến 100."))
+    percent = int(keep_discount or 0)
     dates = []
     for field in ("start_date", "end_date"):
         value = form.get(field, "").strip()
@@ -1661,7 +1817,8 @@ def admin_promotion_detail(code: str):
     if request.method == "POST":
         _validate_csrf()
         try:
-            updated = _promotion_from_form(request.form, code=code)
+            updated = _promotion_from_form(request.form, code=code,
+                                           keep_discount=promo.discount_percent)
             ok = PromotionBLL().update_promotion(updated)
             flash(_t("Đã lưu khuyến mãi.") if ok else _t("Không thể lưu khuyến mãi."), "success" if ok else "error")
         except ValueError as error:

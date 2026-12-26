@@ -45,7 +45,7 @@ class BackupRestoreDrillTests(unittest.TestCase):
         import dal.base_dal as base_dal
         from bll.singleton import Singleton
         from dal.feed_dal import FeedDAL
-        from dal.subscription_dal import SubscriptionDAL
+        from dal.server_subscription_dal import ServerSubscriptionDAL
         from dal.user_dal import UserDAL
         from dto.user_dto import UserDTO
 
@@ -56,7 +56,7 @@ class BackupRestoreDrillTests(unittest.TestCase):
             user_dal = UserDAL()
             for uid in ("1", "2", "3"):
                 user_dal.save_user(UserDTO(uid, f"user{uid}"))
-            SubscriptionDAL().ensure_free_plan("1")
+            ServerSubscriptionDAL()
             FeedDAL()
         finally:
             base_dal.db_path = previous

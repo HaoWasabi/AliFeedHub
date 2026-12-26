@@ -16,7 +16,7 @@
       </form>
     </div>
     <dl class="detail-meta">
-      <div><dt>{{ _('Giảm giá') }}</dt><dd>{{ promo.discount_percent }}%</dd></div>
+      <div><dt>{{ _('Giảm giá') }}</dt><dd>{{ _('Chưa áp dụng (tạm tắt)') }}</dd></div>
       <div><dt>{{ _('Ngày tạo') }}</dt><dd>{{ promo.created_time or '—' }}</dd></div>
       <div><dt>{{ _('Bắt đầu') }}</dt><dd>{{ promo.start_date or '—' }}</dd></div>
       <div><dt>{{ _('Kết thúc') }}</dt><dd>{{ promo.end_date or '—' }}</dd></div>
@@ -28,7 +28,6 @@
     <form method="post" class="admin-form admin-form-grid">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <label>{{ _('Tên') }}<input name="name" required maxlength="100" value="{{ promo.name }}"></label>
-      <label>{{ _('Giảm (%)') }}<input name="discount_percent" type="number" min="0" max="100" value="{{ promo.discount_percent }}"></label>
       <label>{{ _('Bắt đầu') }}<input name="start_date" type="date" value="{{ promo.start_date }}"></label>
       <label>{{ _('Kết thúc') }}<input name="end_date" type="date" value="{{ promo.end_date }}"></label>
       <label class="span-2">{{ _('Mô tả') }}<textarea name="description" maxlength="500" rows="3">{{ promo.description }}</textarea></label>

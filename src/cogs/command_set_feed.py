@@ -94,16 +94,19 @@ class CommandSetFeed(CommandsCog):
             ServerBLL().insert_server(server_dto)
             ChannelBLL().insert_channel(channel_dto)
 
-            denial = QuotaBLL().check_can_add_feed(str(user.id), server_dto.get_server_id())
-            if denial:
-                await source.send(format_denial_en(denial))
-                return
             feed_dto.set_channel_id(channel_dto.get_channel_id())
             feed_dto.set_link_atom_feed(link_rss)
             # Same rule as the web dashboard: the stored website link is http(s) or
             # falls back to the feed URL itself.
             feed_dto.set_link_feed(safe_http_url(feed_dto.get_link_feed()) or link_rss)
-            FeedBLL().insert_feed(feed_dto)
+            result, denial = QuotaBLL().add_feed(feed_dto, server_dto.get_server_id())
+            if denial:
+                await source.send(format_denial_en(denial))
+                return
+            if result != "ok":
+                await source.send("This feed is already set up in that channel."
+                                  if result == "exists" else "Could not save the feed.")
+                return
 
             await source.send(f"RSS feed has been set up for {channel.mention}.")
 

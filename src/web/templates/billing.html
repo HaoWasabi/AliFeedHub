@@ -2,53 +2,33 @@
 {% block title %}{{ _('Gói dịch vụ') }} — Ali Feed Hub{% endblock %}
 {% block content %}
 <section class="page-shell billing-shell">
-  <div class="page-heading"><div><span class="eyebrow">{{ _('PLANS') }}</span><h1>{{ _('Chọn gói phù hợp') }}</h1><p>{{ _('Quản lý trạng thái dịch vụ. Thanh toán trực tuyến chưa được tích hợp.') }}</p></div></div>
-  <div class="usage-panel">
-    <div>{{ _('Gói đang áp dụng') }}<strong>{{ usage.plan.name }}</strong></div>
-    <div>{{ _('Server đang dùng') }}<strong>{{ usage.servers }}{% if usage.plan.max_servers %} / {{ usage.plan.max_servers }}{% else %} · {{ _('Không giới hạn') }}{% endif %}</strong></div>
-    <div>{{ _('Feed đang dùng') }}<strong>{{ usage.feeds }}{% if usage.plan.max_feeds %} / {{ usage.plan.max_feeds }}{% else %} · {{ _('Không giới hạn') }}{% endif %}</strong></div>
-    <div>{{ _('Chu kỳ cập nhật mỗi feed') }}<strong>{{ format_interval(usage.plan.update_interval_seconds) }}</strong></div>
+  <div class="page-heading"><div><span class="eyebrow">{{ _('PLANS') }}</span><h1>{{ _('Gói dịch vụ theo server') }}</h1><p>{{ _('Mỗi server có gói riêng. Người quản lý feed của server có thể đăng ký, đổi hoặc hủy gói.') }}</p></div></div>
+  {% if rows %}
+  <div class="panel table-wrap">
+    <table class="responsive-table">
+      <thead><tr><th>{{ _('Server') }}</th><th>{{ _('Gói đang áp dụng') }}</th><th>{{ _('Trạng thái') }}</th><th></th></tr></thead>
+      <tbody>
+      {% for row in rows %}
+        <tr>
+          <td class="cell-primary"><span class="feed-title">{{ row.guild.name }}</span></td>
+          <td data-label="{{ _('Gói đang áp dụng') }}">{{ row.plan.name }}</td>
+          <td data-label="{{ _('Trạng thái') }}">
+            {% if not row.status %}{{ _('Mặc định') }}
+            {% elif row.status == 'active' %}{{ _('Đang hoạt động') }}
+            {% elif row.status == 'pending' %}{{ _('Đang chờ') }}
+            {% elif row.status == 'past_due' %}{{ _('Thanh toán lỗi') }}
+            {% elif row.status == 'suspended' %}{{ _('Bị tạm ngưng') }}
+            {% elif row.status == 'cancelled' %}{{ _('Đã hủy') }}
+            {% else %}{{ _('Hết hạn') }}{% endif %}
+          </td>
+          <td class="admin-actions"><a class="button button-small" href="{{ url_for('guild_billing', guild_id=row.guild.id) }}">{{ _('Quản lý gói') }}</a></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
   </div>
-  <div class="pricing-grid">
-    {% for plan in plans %}
-    {% set is_current = usage.plan.plan_code == plan.plan_code %}
-    <article class="pricing-card {% if plan.plan_code != 'free' %}pricing-featured{% endif %} {% if is_current %}plan-current{% endif %}">
-      <span class="eyebrow">{{ plan.plan_code|upper }}</span><h2>{{ plan.name }}</h2>
-      <p class="price">
-        {% if plan.price > 0 %}{{ _('{amount} đ', amount='{:,.0f}'.format(plan.price)) }}{% if plan.duration_days %} / {{ _('{count} ngày', count=plan.duration_days) }}{% endif %}
-        {% elif plan.plan_code == 'free' %}{{ _('Miễn phí') }}
-        {% else %}{{ _('Sắp ra mắt') }}{% endif %}
-      </p>
-      {% if plan.description %}<p class="detail-description">{{ plan.description }}</p>{% endif %}
-      <ul>
-        <li>{% if plan.max_servers %}{{ _('Tối đa {count} server', count=plan.max_servers) }}{% else %}{{ _('Số server không giới hạn') }}{% endif %}</li>
-        <li>{% if plan.max_feeds %}{{ _('Tối đa {count} feed', count=plan.max_feeds) }}{% else %}{{ _('Số feed không giới hạn') }}{% endif %}</li>
-        <li>{{ _('Cập nhật tin mới mỗi feed: {interval}', interval=format_interval(plan.update_interval_seconds)) }}</li>
-      </ul>
-      {% if plan.update_interval_seconds %}<p class="muted">{{ _('Chu kỳ tính từ lúc bot gửi tin đầu tiên của feed.') }}</p>{% endif %}
-      {% if is_current %}
-        <span class="current-plan">{{ _('Gói hiện tại') }}</span>
-      {% elif subscription and subscription.get_status() == 'pending' and subscription.get_plan_code() == plan.plan_code %}
-        <span class="status-label">{{ _('Yêu cầu đang chờ xử lý') }}</span>
-        <form method="post" class="plan-cancel-form" data-confirm="{{ _('Hủy yêu cầu đăng ký gói {plan}?', plan=plan.name) }}">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          <input type="hidden" name="action" value="cancel">
-          <button class="button button-small button-secondary" type="submit">{{ _('Hủy yêu cầu') }}</button>
-        </form>
-      {% elif plan.plan_code == 'free' %}
-        <span class="status-label">{{ _('Gói mặc định') }}</span>
-      {% elif plan.is_active != 1 %}
-        <span class="status-label">{{ _('Tạm ngừng đăng ký') }}</span>
-      {% else %}
-        <form method="post">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          <input type="hidden" name="plan_code" value="{{ plan.plan_code }}">
-          <button class="button button-full" type="submit">{{ _('Đăng ký') }}</button>
-        </form>
-      {% endif %}
-    </article>
-    {% endfor %}
-  </div>
-  <p class="billing-note">{{ _('Chưa có khoản thanh toán nào được thực hiện. Yêu cầu đăng ký gói được lưu ở trạng thái chờ admin duyệt; trong lúc chờ, bạn vẫn dùng gói hiện tại.') }}</p>
+  {% else %}
+  <div class="panel"><div class="empty-state"><h3>{{ _('Chưa có server nào để quản lý gói') }}</h3></div></div>
+  {% endif %}
 </section>
 {% endblock %}

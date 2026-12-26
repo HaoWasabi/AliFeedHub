@@ -1,5 +1,5 @@
-import re
 import sys
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -34,58 +34,87 @@ def add_feed(server_id: str, n: int):
     ))
 
 
+def quota_add(server_id: str, n: int):
+    """Add feed n through the quota-enforcing path. Returns (result, denial)."""
+    from bll.channel_bll import ChannelBLL
+    from bll.quota_bll import QuotaBLL
+    from bll.server_bll import ServerBLL
+    from dto.channel_dto import ChannelDTO
+    from dto.feed_dto import FeedDTO
+    from dto.server_dto import ServerDTO
+    ServerBLL().insert_server(ServerDTO(server_id, f"S{server_id}"))
+    channel_id = f"{server_id}-ch"
+    ChannelBLL().insert_channel(ChannelDTO(channel_id, server_id, "news"))
+    return QuotaBLL().add_feed(FeedDTO(
+        "https://site.example/", f"https://site.example/rss{n}", f"F{n}", "", "", "", channel_id,
+    ), server_id)
+
+
 class PlanLimitTests(unittest.TestCase):
     def setUp(self):
         isolate_database()
-        from bll.subscription_bll import SubscriptionBLL
-        from bll.user_bll import UserBLL
-        from dto.user_dto import UserDTO
-        UserBLL().save_user(UserDTO("u1", "user1"))
-        SubscriptionBLL().ensure_free_plan("u1")
 
     def test_free_plan_seeded_with_limits(self):
         from bll.plan_bll import PlanBLL
         free = PlanBLL().get_plan("free")
-        self.assertEqual((free.max_servers, free.max_feeds, free.update_interval_seconds),
-                         (3, 5, 86400))
+        self.assertEqual((free.max_feeds, free.update_interval_seconds, free.currency), (3, 86400, "USD"))
+        self.assertFalse(free.is_purchasable())
 
-    def test_free_plan_blocks_sixth_feed(self):
-        from bll.quota_bll import QuotaBLL
-        from bll.server_bll import ServerBLL
-        from dto.server_dto import ServerDTO
-        quota = QuotaBLL()
-        for n in range(5):
-            server = f"g{n % 2}"
-            ServerBLL().insert_server(ServerDTO(server, server))
-            self.assertIsNone(quota.check_can_add_feed("u1", server), n)
-            self.assertTrue(add_feed(server, n))
-        denial = quota.check_can_add_feed("u1", "g0")
-        self.assertEqual((denial.kind, denial.limit), ("feeds", 5))
-        self.assertEqual(quota.usage("u1").feeds, 5)
-        self.assertEqual(quota.usage("u1").servers, 2)
+    def test_seeded_pro_plan_is_not_purchasable_without_price_and_paypal_id(self):
+        from bll.plan_bll import PlanBLL
+        self.assertFalse(PlanBLL().get_plan("pro").is_purchasable())
 
-    def test_free_plan_blocks_fourth_server(self):
-        from bll.quota_bll import QuotaBLL
-        from bll.server_bll import ServerBLL
-        from dto.server_dto import ServerDTO
-        quota = QuotaBLL()
+    def test_free_plan_blocks_fourth_feed_in_one_server_only(self):
         for n in range(3):
-            ServerBLL().insert_server(ServerDTO(f"s{n}", "x"))
-            self.assertIsNone(quota.check_can_add_feed("u1", f"s{n}"))
-            add_feed(f"s{n}", n)
-        ServerBLL().insert_server(ServerDTO("s3", "x"))
-        denial = quota.check_can_add_feed("u1", "s3")
-        self.assertEqual((denial.kind, denial.limit), ("servers", 3))
-        # Another feed in an already owned server is still allowed.
-        self.assertIsNone(quota.check_can_add_feed("u1", "s0"))
+            self.assertEqual(quota_add("g1", n)[0], "ok")
+        result, denial = quota_add("g1", 3)
+        self.assertEqual(result, "limit")
+        self.assertEqual((denial.kind, denial.limit, denial.plan_name), ("feeds", 3, "Free"))
+        # Quota is per server: another server has its own allowance.
+        self.assertEqual(quota_add("g2", 0)[0], "ok")
 
-    def test_active_pro_plan_uses_pro_limits(self):
-        from bll.quota_bll import QuotaBLL
-        from bll.subscription_bll import SubscriptionBLL
-        SubscriptionBLL().request_pro_plan("u1")
-        self.assertEqual(QuotaBLL().effective_plan("u1").plan_code, "free")
-        SubscriptionBLL().set_status("u1", "pro", "active")
-        self.assertEqual(QuotaBLL().effective_plan("u1").plan_code, "pro")
+    def test_denial_keeps_existing_feeds_active_and_message_has_next_step(self):
+        from bll.feed_bll import FeedBLL
+        from bll.quota_bll import format_denial_en
+        for n in range(3):
+            quota_add("g1", n)
+        _, denial = quota_add("g1", 3)
+        self.assertEqual(FeedBLL().count_active_feeds_in_server("g1"), 3)
+        message = format_denial_en(denial)
+        self.assertIn("Existing feeds keep running", message)
+        self.assertIn("Upgrade", message)
+
+    def test_duplicate_feed_is_reported_as_exists(self):
+        quota_add("g1", 0)
+        self.assertEqual(quota_add("g1", 0)[0], "exists")
+
+    def test_concurrent_adds_cannot_exceed_limit(self):
+        quota_add("g1", 100)  # create server/channel rows first
+        results = []
+
+        def worker(n):
+            results.append(quota_add("g1", n)[0])
+
+        threads = [threading.Thread(target=worker, args=(n,)) for n in range(1, 13)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        from bll.feed_bll import FeedBLL
+        self.assertEqual(FeedBLL().count_active_feeds_in_server("g1"), 3)
+        self.assertEqual(results.count("ok"), 2)
+        self.assertEqual(results.count("limit"), 10)
+
+    def test_lowering_plan_does_not_stop_existing_feeds(self):
+        from bll.feed_bll import FeedBLL
+        from bll.plan_bll import PlanBLL
+        for n in range(3):
+            quota_add("g1", n)
+        free = PlanBLL().get_plan("free")
+        free.max_feeds = 2
+        PlanBLL().update_plan(free)
+        self.assertEqual(quota_add("g1", 9)[0], "limit")
+        self.assertEqual(FeedBLL().count_active_feeds_in_server("g1"), 3)
 
 
 class UpdateIntervalTests(unittest.TestCase):
@@ -118,144 +147,6 @@ class UpdateIntervalTests(unittest.TestCase):
         from bll.feed_bll import FeedBLL
         return FeedBLL().get_feed_by_link_atom_feed_and_channel_id(
             "https://site.example/rss1", "g1-ch")
-
-
-class BillingPageTests(unittest.TestCase):
-    def setUp(self):
-        isolate_database()
-        from bll.subscription_bll import SubscriptionBLL
-        from bll.user_bll import UserBLL
-        from dto.user_dto import UserDTO
-        from web.app import app
-        UserBLL().save_user(UserDTO("u1", "user1"))
-        SubscriptionBLL().ensure_free_plan("u1")
-        app.config.update(TESTING=True, SECRET_KEY="plan-limits")
-        self.client = app.test_client()
-        with self.client.session_transaction() as sess:
-            sess["user"] = {"discord_id": "u1", "username": "user1"}
-            sess["auth_session_id"] = "x"
-
-    def test_billing_shows_plan_limits_from_database(self):
-        from bll.plan_bll import PlanBLL
-        plan = PlanBLL().get_plan("pro")
-        plan.max_feeds = 42
-        PlanBLL().update_plan(plan)
-        with patch("web.app._current_oauth_session", return_value={"access_token": "t"}):
-            html = self.client.get("/billing").get_data(as_text=True)
-        self.assertIn("Tối đa 3 server", html)
-        self.assertIn("Tối đa 5 feed", html)
-        self.assertIn("1 ngày", html)
-        self.assertIn("Tối đa 42 feed", html)
-        self.assertRegex(html, re.compile(r"0\s*/\s*5"))
-
-
-class PlanRequestTests(unittest.TestCase):
-    """A Pro user requests an admin-created plan ("Siêu khuyến mãi")."""
-
-    def setUp(self):
-        isolate_database()
-        from bll.plan_bll import PlanBLL
-        from bll.subscription_bll import SubscriptionBLL
-        from bll.user_bll import UserBLL
-        from dto.plan_dto import PlanDTO
-        from dto.user_dto import UserDTO
-        from web.app import app
-        UserBLL().save_user(UserDTO("u1", "user1"))
-        SubscriptionBLL().ensure_free_plan("u1")
-        SubscriptionBLL().set_status("u1", "pro", "active")
-        PlanBLL().insert_plan(PlanDTO(
-            "sieu-km", "Siêu khuyến mãi", "", 0, 30,
-            max_servers=50, max_feeds=500, update_interval_seconds=60,
-        ))
-        app.config.update(TESTING=True, SECRET_KEY="plan-request")
-        self.client = app.test_client()
-        with self.client.session_transaction() as sess:
-            sess["user"] = {"discord_id": "u1", "username": "user1"}
-            sess["auth_session_id"] = "x"
-            sess["csrf_token"] = "t"
-
-    def post(self, plan_code):
-        with patch("web.app._current_oauth_session", return_value={"access_token": "t"}):
-            return self.client.post("/billing", data={"csrf_token": "t", "plan_code": plan_code})
-
-    def get_billing(self):
-        with patch("web.app._current_oauth_session", return_value={"access_token": "t"}):
-            return self.client.get("/billing").get_data(as_text=True)
-
-    def test_billing_offers_request_button_for_custom_plan(self):
-        html = self.get_billing()
-        self.assertIn('name="plan_code" value="sieu-km"', html)
-        self.assertRegex(html, r'<button class="button button-full" type="submit">\s*Đăng ký\s*</button>')
-        self.assertNotIn("Gửi yêu cầu", html)
-        # Logged-in user: logo goes to the user dashboard.
-        self.assertRegex(html, r'<a class="brand" href="/dashboard"')
-        self.assertNotIn('name="plan_code" value="pro"', html)  # already on Pro
-
-    def test_pro_user_keeps_pro_while_request_pending_then_approved(self):
-        from bll.quota_bll import QuotaBLL
-        from bll.subscription_bll import SubscriptionBLL
-        self.post("sieu-km")
-        sub = SubscriptionBLL().get_subscription("u1")
-        self.assertEqual((sub.get_plan_code(), sub.get_status(), sub.get_previous_plan_code()),
-                         ("sieu-km", "pending", "pro"))
-        self.assertEqual(QuotaBLL().effective_plan("u1").plan_code, "pro")
-        self.assertIn("Yêu cầu đang chờ xử lý", self.get_billing())
-
-        self.assertTrue(SubscriptionBLL().resolve_request("u1", approve=True))
-        self.assertEqual(QuotaBLL().effective_plan("u1").plan_code, "sieu-km")
-
-    def test_rejected_request_restores_pro(self):
-        from bll.subscription_bll import SubscriptionBLL
-        self.post("sieu-km")
-        self.assertTrue(SubscriptionBLL().resolve_request("u1", approve=False))
-        sub = SubscriptionBLL().get_subscription("u1")
-        self.assertEqual((sub.get_plan_code(), sub.get_status()), ("pro", "active"))
-
-    def test_user_can_cancel_pending_request(self):
-        from bll.subscription_bll import SubscriptionBLL
-        self.post("sieu-km")
-        self.assertIn('name="action" value="cancel"', self.get_billing())
-        with patch("web.app._current_oauth_session", return_value={"access_token": "t"}):
-            self.client.post("/billing", data={"csrf_token": "t", "action": "cancel"})
-        sub = SubscriptionBLL().get_subscription("u1")
-        self.assertEqual((sub.get_plan_code(), sub.get_status()), ("pro", "active"))
-
-    def test_rerequesting_plan_in_use_while_pending_is_refused(self):
-        from bll.subscription_bll import SubscriptionBLL
-        self.post("sieu-km")
-        self.post("pro")  # still on Pro while waiting
-        sub = SubscriptionBLL().get_subscription("u1")
-        self.assertEqual((sub.get_plan_code(), sub.get_status()), ("sieu-km", "pending"))
-
-    def test_pending_plan_stays_visible_after_admin_hides_it(self):
-        from bll.plan_bll import PlanBLL
-        self.post("sieu-km")
-        PlanBLL().set_active("sieu-km", False)
-        html = self.get_billing()
-        self.assertIn("Siêu khuyến mãi", html)
-        self.assertIn('name="action" value="cancel"', html)
-
-    def test_admin_sees_pending_requests_in_user_list(self):
-        self.post("sieu-km")
-        with self.client.session_transaction() as sess:
-            sess["admin"] = "root"
-        html = self.client.get("/admin/users?status=pending").get_data(as_text=True)
-        self.assertIn("@user1", html)
-        self.assertIn("Chờ duyệt: Siêu khuyến mãi", html)
-        detail = self.client.get("/admin/users/u1").get_data(as_text=True)
-        self.assertIn("Duyệt yêu cầu Siêu khuyến mãi", detail)
-        self.assertRegex(detail, r"Gói hiện tại</dt><dd>Pro</dd>")
-        home = self.client.get("/admin").get_data(as_text=True)
-        self.assertIn('href="/admin/users?status=pending"', home)
-
-    def test_hidden_or_unknown_plan_is_refused(self):
-        from bll.plan_bll import PlanBLL
-        from bll.subscription_bll import SubscriptionBLL
-        PlanBLL().set_active("sieu-km", False)
-        self.post("sieu-km")
-        self.assertEqual(SubscriptionBLL().get_subscription("u1").get_status(), "active")
-        self.assertEqual(self.post("does-not-exist").status_code, 400)
-        self.assertEqual(self.post("free").status_code, 400)
 
 
 class AdminLayoutTests(unittest.TestCase):

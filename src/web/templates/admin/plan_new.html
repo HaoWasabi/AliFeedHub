@@ -9,10 +9,15 @@
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <label>{{ _('Mã gói') }}<input name="plan_code" required maxlength="32" placeholder="{{ _('vd: pro-plus') }}" value="{{ request.form.get('plan_code', '') }}"></label>
       <label>{{ _('Tên gói') }}<input name="name" required maxlength="100" value="{{ request.form.get('name', '') }}"></label>
-      <label>{{ _('Giá (đ)') }}<input name="price" type="number" min="0" step="1" value="{{ request.form.get('price', '0') }}"></label>
-      <label>{{ _('Thời hạn (ngày)') }}<input name="duration_days" type="number" min="0" step="1" value="{{ request.form.get('duration_days', '30') }}"></label>
-      <label>{{ _('Số server tối đa (0 = không giới hạn)') }}<input name="max_servers" type="number" min="0" step="1" value="{{ request.form.get('max_servers', '0') }}"></label>
-      <label>{{ _('Số feed tối đa (0 = không giới hạn)') }}<input name="max_feeds" type="number" min="0" step="1" value="{{ request.form.get('max_feeds', '0') }}"></label>
+      <label>{{ _('Giá (USD)') }}<input name="price" type="number" min="0" step="0.01" value="{{ request.form.get('price', '0') }}"></label>
+      <label>{{ _('Chu kỳ thanh toán') }}<select name="billing_interval">
+        <option value="">—</option>
+        <option value="MONTH"{% if request.form.get('billing_interval') == 'MONTH' %} selected{% endif %}>{{ _('Hàng tháng') }}</option>
+        <option value="YEAR"{% if request.form.get('billing_interval') == 'YEAR' %} selected{% endif %}>{{ _('Hàng năm') }}</option>
+      </select></label>
+      <label>{{ _('Số tháng mỗi kỳ (năm: 1)') }}<input name="billing_interval_count" type="number" min="1" max="12" step="1" value="{{ request.form.get('billing_interval_count', '1') }}"></label>
+      <label>{{ _('PayPal Plan ID') }}<input name="paypal_plan_id" maxlength="64" value="{{ request.form.get('paypal_plan_id', '') }}"></label>
+      <label>{{ _('Số feed tối đa mỗi server (0 = không giới hạn)') }}<input name="max_feeds" type="number" min="0" step="1" value="{{ request.form.get('max_feeds', '0') }}"></label>
       <label>{{ _('Chu kỳ cập nhật tin mới mỗi feed (phút, 0 = mỗi phút)') }}<input name="update_interval_minutes" type="number" min="0" step="1" value="{{ request.form.get('update_interval_minutes', '0') }}"></label>
       <label>{{ _('Mô tả') }}<textarea name="description" maxlength="500" rows="3">{{ request.form.get('description', '') }}</textarea></label>
       <button class="button button-full" type="submit">{{ _('Tạo gói') }}</button>

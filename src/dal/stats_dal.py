@@ -30,8 +30,9 @@ class StatsDAL(BaseDAL):
             return {
                 "users": self._scalar("SELECT COUNT(*) FROM tbl_user"),
                 "users_locked": self._scalar("SELECT COUNT(*) FROM tbl_user WHERE is_active = 0"),
-                "pending_requests": self._scalar(
-                    "SELECT COUNT(*) FROM tbl_subscription WHERE status = 'pending'"
+                "paid_servers": self._scalar(
+                    "SELECT COUNT(*) FROM tbl_server_subscription "
+                    "WHERE status IN ('active', 'past_due')"
                 ),
                 "servers": self._scalar("SELECT COUNT(*) FROM tbl_server WHERE is_active = 1"),
                 "feeds": self._scalar("SELECT COUNT(*) FROM tbl_feed WHERE is_active = 1"),
@@ -71,7 +72,7 @@ class StatsDAL(BaseDAL):
         try:
             return self._rows(
                 "SELECT s.plan_code, COALESCE(p.name, s.plan_code), s.status, COUNT(*) "
-                "FROM tbl_subscription s LEFT JOIN tbl_plan p ON p.plan_code = s.plan_code "
+                "FROM tbl_server_subscription s LEFT JOIN tbl_plan p ON p.plan_code = s.plan_code "
                 "GROUP BY s.plan_code, s.status ORDER BY COUNT(*) DESC"
             )
         finally:

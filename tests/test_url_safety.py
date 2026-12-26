@@ -109,23 +109,24 @@ class BotSetFeedTests(unittest.IsolatedAsyncioTestCase):
     async def test_rejects_javascript_feed_url_before_fetching(self):
         source = Mock(send=AsyncMock())
         with patch("cogs.command_set_feed.read_rss_link") as read, \
-                patch("cogs.command_set_feed.FeedBLL") as feed_bll:
+                patch("cogs.command_set_feed.QuotaBLL") as quota_bll:
             channel = self._channel()
             await self._cog()._handle_feed(source, self.guild, channel, self.owner, JS)
         read.assert_not_called()
-        feed_bll.return_value.insert_feed.assert_not_called()
+        quota_bll.return_value.add_feed.assert_not_called()
         self.assertIn("http", source.send.await_args.args[0])
 
     async def test_stored_website_link_is_never_javascript(self):
         feed_dto = FeedDTO(JS, "id", "Evil", "", "", "", "")
         source = Mock(send=AsyncMock())
         with patch("cogs.command_set_feed.read_rss_link", return_value=(feed_dto, None)), \
-                patch("cogs.command_set_feed.FeedBLL") as feed_bll, \
+                patch("cogs.command_set_feed.QuotaBLL") as quota_bll, \
                 patch("cogs.command_set_feed.ServerBLL"), \
                 patch("cogs.command_set_feed.ChannelBLL"):
+            quota_bll.return_value.add_feed.return_value = ("ok", None)
             channel = self._channel()
             await self._cog()._handle_feed(source, self.guild, channel, self.owner, "https://feed.example/rss.xml")
-        stored = feed_bll.return_value.insert_feed.call_args.args[0]
+        stored = quota_bll.return_value.add_feed.call_args.args[0]
         self.assertEqual(stored.get_link_feed(), "https://feed.example/rss.xml")
 
 

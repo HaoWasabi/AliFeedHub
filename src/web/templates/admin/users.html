@@ -6,36 +6,20 @@
     <div><span class="eyebrow">ADMIN</span><h1>{{ _('Quản lý User') }}</h1><p>{{ _('{count} tài khoản.', count=users|length) }}</p></div>
     <a class="button button-secondary" href="{{ url_for('admin_home') }}">← {{ _('Quay lại') }}</a>
   </div>
-  <nav class="admin-filter-tabs" aria-label="{{ _('Lọc user') }}">
-    <a class="button button-small{% if pending_only %} button-secondary{% endif %}" href="{{ url_for('admin_users', q=q or None) }}"{% if not pending_only %} aria-current="page"{% endif %}>{{ _('Tất cả') }}</a>
-    <a class="button button-small{% if not pending_only %} button-secondary{% endif %}" href="{{ url_for('admin_users', status='pending', q=q or None) }}"{% if pending_only %} aria-current="page"{% endif %}>{{ _('Chờ duyệt gói ({count})', count=pending_count) }}</a>
-  </nav>
   {% with placeholder=_("Tìm theo tên hoặc Discord ID") %}{% include "admin/_search.html" %}{% endwith %}
   <div class="panel table-wrap">
     {% if users %}
     <table class="responsive-table">
-      <thead><tr><th>{{ _('User') }}</th><th>Discord ID</th><th>{{ _('Gói') }}</th><th>{{ _('Ngày tạo') }}</th><th>{{ _('Trạng thái') }}</th><th></th></tr></thead>
+      <thead><tr><th>{{ _('User') }}</th><th>Discord ID</th><th>{{ _('Ngày tạo') }}</th><th>{{ _('Trạng thái') }}</th><th></th></tr></thead>
       <tbody>
       {% for user in users %}
-        {% set sub = subscriptions.get(user.get_discord_id()) %}
         <tr>
           <td class="cell-primary"><span class="feed-title">{{ user.get_global_name() or user.get_username() }}</span><small>@{{ user.get_username() }}</small></td>
           <td data-label="Discord ID">{{ user.get_discord_id() }}</td>
-          <td data-label="{{ _('Gói') }}">
-            {% if sub and sub.get_status() == 'pending' %}
-              {% set in_use = sub.get_previous_plan_code() or 'free' %}
-              {{ plan_names.get(in_use, in_use) }}
-              <span class="status-label">{{ _('Chờ duyệt: {plan}', plan=plan_names.get(sub.get_plan_code(), sub.get_plan_code())) }}</span>
-            {% elif sub %}
-              {{ plan_names.get(sub.get_plan_code(), sub.get_plan_code()) }}
-            {% else %}
-              {{ plan_names.get('free', 'Free') }}
-            {% endif %}
-          </td>
           <td data-label="{{ _('Ngày tạo') }}">{{ user.get_created_time() or '—' }}</td>
           <td data-label="{{ _('Trạng thái') }}">{% if user.is_active() %}<span class="active-pill">{{ _('Hoạt động') }}</span>{% else %}<span class="status-label">{{ _('Đã khóa') }}</span>{% endif %}</td>
           <td class="admin-actions">
-            <a class="button button-small button-secondary" href="{{ url_for('admin_user_detail', discord_id=user.get_discord_id()) }}">{{ _('Duyệt yêu cầu') if sub and sub.get_status() == 'pending' else _('Xem chi tiết') }}</a>
+            <a class="button button-small button-secondary" href="{{ url_for('admin_user_detail', discord_id=user.get_discord_id()) }}">{{ _('Xem chi tiết') }}</a>
             <form method="post" action="{{ url_for('admin_user_toggle', discord_id=user.get_discord_id()) }}" class="inline-form"{% if user.is_active() %} data-confirm="{{ _('Khóa user này? User sẽ bị đăng xuất và không thể đăng nhập cho đến khi được mở khóa.') }}"{% endif %}>
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
               <input type="hidden" name="next" value="list">
@@ -47,7 +31,7 @@
       </tbody>
     </table>
     {% else %}
-    <div class="empty-state"><h3>{{ _('Không có yêu cầu nào đang chờ duyệt') if pending_only else _('Chưa có user') }}</h3></div>
+    <div class="empty-state"><h3>{{ _('Chưa có user') }}</h3></div>
     {% endif %}
   </div>
 </section>

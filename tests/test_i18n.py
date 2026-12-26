@@ -15,7 +15,6 @@ os.environ["DATABASE_PATH"] = str(Path(_tmp.name) / "test.sqlite3")
 
 from bll.admin_bll import AdminBLL
 from bll.promotion_bll import PromotionBLL
-from bll.subscription_bll import SubscriptionBLL
 from bll.user_bll import UserBLL
 from dto.promotion_dto import PromotionDTO
 from dto.user_dto import UserDTO
@@ -56,8 +55,6 @@ class I18nTests(unittest.TestCase):
     def setUpClass(cls):
         AdminBLL().create_admin("root", "password-123")
         UserBLL().save_user(UserDTO("7", "tester"))
-        SubscriptionBLL().ensure_free_plan("7")
-        SubscriptionBLL().request_pro_plan("7")
         PromotionBLL().insert_promotion(PromotionDTO("SALE", "Sale", end_date="2020-01-01"))
 
     def setUp(self):

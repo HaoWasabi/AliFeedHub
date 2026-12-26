@@ -8,7 +8,7 @@ from dal.plan_dal import PlanDAL
 from dal.server_dal import ServerDAL
 from dal.promotion_dal import PromotionDAL
 from dal.stats_dal import StatsDAL
-from dal.subscription_dal import SubscriptionDAL
+from dal.server_subscription_dal import ServerSubscriptionDAL
 from dal.user_dal import UserDAL
 from dto.promotion_dto import PromotionDTO
 
@@ -31,8 +31,8 @@ class StatsBLL(Singleton):
     def __init__(self):
         if not hasattr(self, "_initialized"):
             # Make sure every source table exists before querying it.
-            for dal in (UserDAL, SubscriptionDAL, PlanDAL, PromotionDAL,
-                        ServerDAL, ChannelDAL, FeedDAL, EntryDAL):
+            for dal in (UserDAL, ServerDAL, ServerSubscriptionDAL, PlanDAL, PromotionDAL,
+                        ChannelDAL, FeedDAL, EntryDAL):
                 dal()
             self.__dal = StatsDAL()
             self._initialized = True
@@ -62,7 +62,10 @@ class StatsBLL(Singleton):
 
     def _plan_distribution(self) -> dict:
         # Vietnamese status notes double as translation keys in the template.
-        status_labels = {"active": "", "pending": "chờ duyệt"}
+        status_labels = {
+            "active": "", "pending": "chờ duyệt", "past_due": "thanh toán lỗi",
+            "suspended": "tạm ngưng", "cancelled": "đã hủy", "expired": "hết hạn",
+        }
         totals = {}
         for plan_code, name, status, count in self.__dal.subscriptions_by_plan():
             key = (name, status_labels.get(status, status))

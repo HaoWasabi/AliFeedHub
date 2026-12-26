@@ -35,7 +35,6 @@ from bll.plan_bll import PlanBLL  # noqa: E402
 from bll.promotion_bll import PromotionBLL  # noqa: E402
 from bll.server_bll import ServerBLL  # noqa: E402
 from bll.stats_bll import StatsBLL  # noqa: E402
-from bll.subscription_bll import SubscriptionBLL  # noqa: E402
 from bll.user_bll import UserBLL  # noqa: E402
 from dto.channel_dto import ChannelDTO  # noqa: E402
 from dto.entry_dto import EntryDTO  # noqa: E402
@@ -72,10 +71,8 @@ def seed():
     ]
     for uid, username, global_name in users:
         UserBLL().save_user(UserDTO(uid, username, global_name))
-        SubscriptionBLL().ensure_free_plan(uid)
         UserBLL().record_login(uid)
     UserBLL().set_active("1003", False)
-    SubscriptionBLL().request_pro_plan("1002")
 
     PromotionBLL().insert_promotion(PromotionDTO(
         "SUMMER20", "Khuyến mãi mùa hè", "Giảm giá cho người dùng mới.", 20, "2026-06-01", "2027-01-31"))

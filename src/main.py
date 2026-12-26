@@ -6,7 +6,7 @@ import nextcord
 from nextcord.ext import commands
 from dotenv import load_dotenv
 from threading import Thread
-from bll.subscription_bll import SubscriptionBLL
+from bll.server_subscription_bll import ServerSubscriptionBLL
 from bll.user_bll import UserBLL
 
 # Load environment variables
@@ -85,7 +85,7 @@ async def load_cogs():
 # --- Main ---
 async def main():
     UserBLL()
-    SubscriptionBLL()
+    ServerSubscriptionBLL()
     TOKEN = os.getenv('DISCORD_TOKEN')
     if not TOKEN:
         logger.error("DISCORD_TOKEN not found in .env file.")

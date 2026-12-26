@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% block title %}{{ _('Gói dịch vụ') }} — Ali Feed Hub{% endblock %}
+{% macro cycle(plan) -%}
+  {%- if plan.billing_interval == 'YEAR' -%}{{ _('năm') }}
+  {%- elif plan.billing_interval_count and plan.billing_interval_count > 1 -%}{{ _('{count} tháng', count=plan.billing_interval_count) }}
+  {%- else -%}{{ _('tháng') }}{%- endif -%}
+{%- endmacro %}
+{% block content %}
+<section class="page-shell billing-shell">
+  <div class="page-heading">
+    <div><span class="eyebrow">{{ _('PLANS') }}</span><h1>{{ guild.name }}</h1><p>{{ _('Gói áp dụng cho cả server này. Thanh toán qua PayPal.') }}</p></div>
+    <a class="button button-secondary" href="{{ url_for('billing') }}">← {{ _('Quay lại') }}</a>
+  </div>
+  {% if not configured %}<p class="billing-note">{{ _('Thanh toán PayPal chưa được cấu hình. Hãy liên hệ quản trị viên.') }}</p>{% endif %}
+  <div class="usage-panel">
+    <div>{{ _('Gói đang áp dụng') }}<strong>{{ usage.plan.name }}</strong></div>
+    <div>{{ _('Feed đang dùng') }}<strong>{{ usage.feeds }}{% if usage.plan.max_feeds %} / {{ usage.plan.max_feeds }}{% else %} · {{ _('Không giới hạn') }}{% endif %}</strong></div>
+    <div>{{ _('Chu kỳ cập nhật mỗi feed') }}<strong>{{ format_interval(usage.plan.update_interval_seconds) }}</strong></div>
+    <div>{{ _('Trạng thái') }}<strong>
+      {% if not status %}{{ _('Mặc định') }}
+      {% elif status == 'active' %}{{ _('Đang hoạt động') }}
+      {% elif status == 'pending' %}{{ _('Đang chờ') }}
+      {% elif status == 'past_due' %}{{ _('Thanh toán lỗi') }}
+      {% elif status == 'suspended' %}{{ _('Bị tạm ngưng') }}
+      {% elif status == 'cancelled' %}{{ _('Đã hủy') }}
+      {% else %}{{ _('Hết hạn') }}{% endif %}
+    </strong></div>
+  </div>
+  {% if legacy_plan and entitled %}
+    {% if subscription.legacy_expires_at %}
+    <p class="billing-note">{{ _('Server đang dùng miễn phí gói {plan} chuyển tiếp từ tài khoản cũ đến {date}. Sau thời điểm đó server về gói Free; hệ thống không tự động thu tiền và không xóa feed. Hãy đăng ký gói để giữ quyền lợi.', plan=legacy_plan.name, date=subscription.legacy_expires_at) }}</p>
+    {% else %}
+    <p class="billing-note">{{ _('Server đang dùng miễn phí gói {plan} chuyển tiếp từ tài khoản cũ. Thời hạn {days} ngày sẽ bắt đầu khi thanh toán chính thức được mở.', plan=legacy_plan.name, days=grace_days) }}</p>
+    {% endif %}
+  {% endif %}
+  {% if status == 'past_due' %}<p class="billing-note">{{ _('Khoản thanh toán gần nhất thất bại. PayPal sẽ thử lại; hãy kiểm tra phương thức thanh toán trong tài khoản PayPal.') }}</p>{% endif %}
+  {% if status == 'cancelled' and entitled %}<p class="billing-note">{{ _('Gói đã hủy gia hạn và còn hiệu lực đến {date}.', date=subscription.current_period_end) }}</p>{% endif %}
+  {% if status == 'suspended' %}<p class="billing-note">{{ _('Gói bị PayPal tạm ngưng nên server đang dùng giới hạn của gói Free.') }}</p>{% endif %}
+  {% if pending_plan %}<p class="billing-note">{{ _('Đang chờ PayPal xác nhận đổi sang gói {plan}.', plan=pending_plan.name) }}</p>{% endif %}
+  {% if scheduled_plan %}<p class="billing-note">{{ _('Gói sẽ chuyển sang {plan} từ {date} (kỳ gia hạn tiếp theo). Đến lúc đó server vẫn giữ quyền lợi của gói hiện tại.', plan=scheduled_plan.name, date=subscription.scheduled_time) }}</p>{% endif %}
+  {% if usage.plan.max_feeds and usage.feeds > usage.plan.max_feeds %}<p class="billing-note">{{ _('Server đang có nhiều feed hơn giới hạn của gói. Các feed hiện có vẫn chạy, nhưng không thể thêm feed mới.') }}</p>{% endif %}
+  <div class="pricing-grid">
+    {% for plan in plans %}
+    {% set action = actions.get(plan.plan_code) %}
+    <article class="pricing-card {% if plan.plan_code != 'free' %}pricing-featured{% endif %} {% if action == 'current' %}plan-current{% endif %}">
+      <span class="eyebrow">{{ plan.plan_code|upper }}</span><h2>{{ plan.name }}</h2>
+      <p class="price">
+        {% if plan.plan_code == 'free' %}{{ _('Miễn phí') }}
+        {% elif plan.price > 0 and plan.billing_interval %}{{ '{:,.2f}'.format(plan.price) }} {{ plan.currency }} / {{ cycle(plan) }}
+        {% else %}{{ _('Sắp ra mắt') }}{% endif %}
+      </p>
+      {% if plan.description %}<p class="detail-description">{{ plan.description }}</p>{% endif %}
+      <ul>
+        <li>{% if plan.max_feeds %}{{ _('Tối đa {count} feed', count=plan.max_feeds) }}{% else %}{{ _('Số feed không giới hạn') }}{% endif %}</li>
+        <li>{{ _('Cập nhật tin mới mỗi feed: {interval}', interval=format_interval(plan.update_interval_seconds)) }}</li>
+      </ul>
+      {% if action == 'current' %}
+        <span class="current-plan">{{ _('Gói hiện tại') }}</span>
+        {% if subscription and subscription.paypal_subscription_id and status in ('active', 'past_due', 'suspended') %}
+        <form method="post" class="plan-cancel-form" data-confirm="{{ _('Hủy gia hạn gói {plan}? Gói vẫn có hiệu lực đến hết chu kỳ đã thanh toán.', plan=plan.name) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="action" value="cancel">
+          <button class="button button-small button-secondary" type="submit">{{ _('Hủy gia hạn') }}</button>
+        </form>
+        {% endif %}
+      {% elif action == 'default' %}
+        <span class="status-label">{{ _('Gói mặc định') }}</span>
+      {% elif action in ('subscribe', 'upgrade', 'downgrade') %}
+        <form method="post">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="plan_code" value="{{ plan.plan_code }}">
+          {% if action == 'subscribe' %}
+          <input type="hidden" name="action" value="subscribe">
+          <button class="button button-full" type="submit">{{ _('Đăng ký qua PayPal') }}</button>
+          {% elif action == 'upgrade' %}
+          <input type="hidden" name="action" value="change">
+          <button class="button button-full" type="submit">{{ _('Nâng lên gói này') }}</button>
+          {% else %}
+          <input type="hidden" name="action" value="change">
+          <button class="button button-full" type="submit">{{ _('Hạ xuống gói này từ kỳ sau') }}</button>
+          {% endif %}
+        </form>
+      {% elif action == 'upgrade_off' %}
+        <span class="status-label">{{ _('Nâng gói chưa mở') }}</span>
+      {% elif action == 'downgrade_off' %}
+        <span class="status-label">{{ _('Hạ gói chưa mở') }}</span>
+      {% elif action == 'blocked_running' %}
+        <span class="status-label">{{ _('Đăng ký được sau {date}', date=subscription.current_period_end) }}</span>
+      {% elif action == 'blocked_suspended' %}
+        <span class="status-label">{{ _('Cần xử lý gói bị tạm ngưng trước') }}</span>
+      {% elif action == 'blocked_past_due' %}
+        <span class="status-label">{{ _('Cần xử lý thanh toán lỗi trước') }}</span>
+      {% else %}
+        <span class="status-label">{{ _('Chưa mở đăng ký') }}</span>
+      {% endif %}
+    </article>
+    {% endfor %}
+  </div>
+  <p class="billing-note">{{ _('Gói chỉ được áp dụng sau khi PayPal xác nhận thanh toán. Khi hạ gói hoặc hết hạn, các feed hiện có không bị xóa hay dừng, chỉ không thể thêm feed mới vượt giới hạn.') }}</p>
+</section>
+{% endblock %}

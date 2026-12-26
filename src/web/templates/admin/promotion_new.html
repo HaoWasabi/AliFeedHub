@@ -9,7 +9,7 @@
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <label>{{ _('Mã') }}<input name="code" required maxlength="32" placeholder="{{ _('vd: SUMMER20') }}" value="{{ request.form.get('code', '') }}"></label>
       <label>{{ _('Tên') }}<input name="name" required maxlength="100" value="{{ request.form.get('name', '') }}"></label>
-      <label>{{ _('Giảm (%)') }}<input name="discount_percent" type="number" min="0" max="100" value="{{ request.form.get('discount_percent', '10') }}"></label>
+      <p class="muted">{{ _('Giảm giá đang tạm tắt cho đến khi có luồng giảm giá được PayPal kiểm chứng.') }}</p>
       <label>{{ _('Bắt đầu') }}<input name="start_date" type="date" value="{{ request.form.get('start_date', '') }}"></label>
       <label>{{ _('Kết thúc') }}<input name="end_date" type="date" value="{{ request.form.get('end_date', '') }}"></label>
       <label>{{ _('Mô tả') }}<textarea name="description" maxlength="500" rows="3">{{ request.form.get('description', '') }}</textarea></label>

@@ -163,12 +163,13 @@ class BotCommandAuthorizationTests(unittest.IsolatedAsyncioTestCase):
         self.w = World()
         self.patches = {
             name: patch(f"cogs.command_set_feed.{name}")
-            for name in ("read_rss_link", "FeedBLL", "ServerBLL", "ChannelBLL", "get_rss_link")
+            for name in ("read_rss_link", "QuotaBLL", "ServerBLL", "ChannelBLL", "get_rss_link")
         }
         self.mocks = {name: p.start() for name, p in self.patches.items()}
         feed_dto = Mock()
         feed_dto.get_link_feed.return_value = "https://feed.example/"
         self.mocks["read_rss_link"].return_value = (feed_dto, None)
+        self.mocks["QuotaBLL"].return_value.add_feed.return_value = ("ok", None)
         self.delete_bll = patch("cogs.command_delete_feed.FeedBLL").start()
         self.delete_bll.return_value.get_feed_by_link_atom_feed_and_channel_id.return_value = object()
         self.addCleanup(patch.stopall)
@@ -184,7 +185,7 @@ class BotCommandAuthorizationTests(unittest.IsolatedAsyncioTestCase):
         return CommandDeleteFeed(Mock())
 
     def inserted(self):
-        return self.mocks["FeedBLL"].return_value.insert_feed.called
+        return self.mocks["QuotaBLL"].return_value.add_feed.called
 
     def deleted(self):
         bll = self.delete_bll.return_value
@@ -211,9 +212,9 @@ class BotCommandAuthorizationTests(unittest.IsolatedAsyncioTestCase):
     async def test_setfeed_allowed_for_managers(self):
         for user in (self.w.owner, self.w.admin, self.w.manager):
             with self.subTest(user.id):
-                self.mocks["FeedBLL"].return_value.insert_feed.reset_mock()
+                self.mocks["QuotaBLL"].return_value.add_feed.reset_mock()
                 await self.set_cog()._handle_feed(Mock(send=AsyncMock()), self.w.guild_a, self.w.channel_a, user, FEED_URL)
-                stored = self.mocks["FeedBLL"].return_value.insert_feed.call_args.args[0]
+                stored = self.mocks["QuotaBLL"].return_value.add_feed.call_args.args[0]
                 stored.set_channel_id.assert_called_with("1001")
 
     async def test_prefix_setfeed_from_dm_with_foreign_channel_id(self):

@@ -132,12 +132,10 @@ class WebDetailPageTests(unittest.TestCase):
             patch("web.app.ChannelBLL") as channel_bll,
             patch("web.app.FeedBLL") as feed_bll,
             patch("web.app.EntryBLL") as entry_bll,
-            patch("web.app.SubscriptionBLL") as subscription_bll,
         ):
             channel_bll.return_value.get_all_channel.return_value = [channel]
             feed_bll.return_value.get_all_feed.return_value = []
             entry_bll.return_value.get_recent_entries_by_channel_ids.return_value = []
-            subscription_bll.return_value.get_subscription.return_value = None
 
             response = self.client.get("/dashboard")
 

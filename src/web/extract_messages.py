@@ -19,6 +19,7 @@ _PY_CALL = re.compile(r"""\b_t\(\s*(['"])((?:(?!\1).)+)\1""")
 DYNAMIC_KEYS = {
     "Active", "Pending",
     "Đang diễn ra", "Sắp diễn ra", "Hết hạn", "chờ duyệt",
+    "thanh toán lỗi", "tạm ngưng", "đã hủy", "hết hạn",
 }
 
 

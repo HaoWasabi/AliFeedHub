@@ -16,7 +16,6 @@ os.environ["DATABASE_PATH"] = DB
 
 from bll.promotion_bll import PromotionBLL
 from bll.stats_bll import StatsBLL, _daily_series
-from bll.subscription_bll import SubscriptionBLL
 from bll.user_bll import UserBLL
 from dto.promotion_dto import PromotionDTO
 from dto.user_dto import UserDTO
@@ -41,9 +40,15 @@ class AdminStatsTests(unittest.TestCase):
     def setUpClass(cls):
         for uid in ("1", "2", "3"):
             UserBLL().save_user(UserDTO(uid, f"u{uid}"))
-            SubscriptionBLL().ensure_free_plan(uid)
         UserBLL().set_active("3", False)
-        SubscriptionBLL().request_pro_plan("2")
+        StatsBLL()  # creates every table, including tbl_server_subscription
+        conn = sqlite3.connect(DB)
+        conn.executemany(
+            "INSERT INTO tbl_server_subscription (server_id, plan_code, status) VALUES (?, ?, ?)",
+            [("s1", "pro", "active"), ("s2", "pro", "pending")],
+        )
+        conn.commit()
+        conn.close()
         conn = sqlite3.connect(DB)
         conn.executemany(
             "INSERT INTO tbl_login_history (discord_id, login_time) VALUES (?, ?)",
@@ -67,13 +72,13 @@ class AdminStatsTests(unittest.TestCase):
     def test_dashboard_numbers(self):
         stats = StatsBLL().get_dashboard(days=14, today=TODAY)
         totals = stats["totals"]
-        self.assertEqual((totals["users"], totals["users_locked"], totals["pending_requests"]), (3, 1, 1))
+        self.assertEqual((totals["users"], totals["users_locked"], totals["paid_servers"]), (3, 1, 1))
         self.assertEqual(stats["logins_total"], 3)  # login on 2026-04-01 is outside the window
         self.assertEqual(stats["logins"][-1]["value"], 2)
         self.assertEqual(len(stats["logins"]), 14)
         plans = {s["label"]: s["value"] for s in stats["plans"]["slices"]}
-        self.assertEqual(plans, {"Free": 2, "Pro (chờ duyệt)": 1})
-        self.assertEqual(stats["plans"]["total"], 3)
+        self.assertEqual(plans, {"Pro": 1, "Pro (chờ duyệt)": 1})
+        self.assertEqual(stats["plans"]["total"], 2)
         periods = {row["label"]: row["value"] for row in stats["promotions"]}
         self.assertEqual(periods, {"Đang diễn ra": 1, "Sắp diễn ra": 1, "Hết hạn": 1})
 

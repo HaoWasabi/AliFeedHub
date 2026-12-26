@@ -8,6 +8,7 @@
     <a class="metric-card nav-card" href="{{ url_for('admin_admins') }}"><span>ADMIN</span><strong>{{ _('Quản lý Admin') }} <i aria-hidden="true">→</i></strong><small>{{ _('Danh sách và tạo tài khoản admin') }}</small></a>
     <a class="metric-card nav-card" href="{{ url_for('admin_users') }}"><span>{{ _('USER') }}</span><strong>{{ _('Quản lý User') }} <i aria-hidden="true">→</i></strong><small>{{ _('Xem, khóa và mở khóa tài khoản') }}</small></a>
     <a class="metric-card nav-card" href="{{ url_for('admin_plans') }}"><span>{{ _('GÓI') }}</span><strong>{{ _('Quản lý Gói') }} <i aria-hidden="true">→</i></strong><small>{{ _('Tạo, chỉnh sửa, ẩn/hiện gói') }}</small></a>
+    <a class="metric-card nav-card" href="{{ url_for('admin_billing') }}"><span>{{ _('THANH TOÁN') }}</span><strong>{{ _('Thanh toán & chuyển tiếp') }} <i aria-hidden="true">→</i></strong><small>{{ _('Gói chuyển tiếp, gia hạn và nhật ký') }}</small></a>
     {% if promotions_enabled %}<a class="metric-card nav-card" href="{{ url_for('admin_promotions') }}"><span>{{ _('KHUYẾN MÃI') }}</span><strong>{{ _('Quản lý Khuyến mãi') }} <i aria-hidden="true">→</i></strong><small>{{ _('Tạo, chỉnh sửa, ẩn/hiện khuyến mãi') }}</small></a>{% endif %}
   </div>
 
@@ -17,7 +18,7 @@
     <article class="metric-card"><span>{{ _('TỔNG USER') }}</span><strong>{{ t.users }}</strong><small>{{ _('{active} hoạt động · {locked} bị khóa', active=t.users - t.users_locked, locked=t.users_locked) }}</small></article>
     <article class="metric-card"><span>{{ _('USER MỚI ({days} NGÀY)', days=stats.days) }}</span><strong>{{ stats.new_users_total }}</strong><small>{{ _('Đăng nhập lần đầu') }}</small></article>
     <article class="metric-card"><span>{{ _('LƯỢT ĐĂNG NHẬP ({days} NGÀY)', days=stats.days) }}</span><strong>{{ stats.logins_total }}</strong><small>{{ _('Qua Discord OAuth') }}</small></article>
-    <a class="metric-card" href="{{ url_for('admin_users', status='pending') }}"><span>{{ _('YÊU CẦU NÂNG CẤP CHỜ DUYỆT') }}</span><strong>{{ t.pending_requests }}</strong><small>{{ _('Xem danh sách chờ duyệt') }}</small></a>
+    <article class="metric-card"><span>{{ _('SERVER TRẢ PHÍ') }}</span><strong>{{ t.paid_servers }}</strong><small>{{ _('Gói đang hoạt động qua PayPal') }}</small></article>
     <article class="metric-card"><span>{{ _('SERVER / FEED HOẠT ĐỘNG') }}</span><strong>{{ t.servers }} / {{ t.feeds }}</strong><small>{{ _('{count} bài đã lưu', count=t.entries) }}</small></article>
     {% if promotions_enabled %}
     <article class="metric-card"><span>{{ _('GÓI / KHUYẾN MÃI ĐANG HIỆN') }}</span><strong>{{ t.plans_visible }} / {{ t.promotions_visible }}</strong><small>{{ _('Trên tổng {plans} gói · {promotions} khuyến mãi', plans=t.plans, promotions=t.promotions) }}</small></article>

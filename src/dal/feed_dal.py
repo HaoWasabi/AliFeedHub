@@ -80,9 +80,23 @@ class FeedDAL(BaseDAL):
             self.close_connection()
             
     def insert_feed(self, feed_dto: FeedDTO) -> bool:
+        return self._insert_feed(feed_dto, None) == "ok"
+
+    def insert_feed_with_limit(self, feed_dto: FeedDTO, server_id: str, max_feeds: int) -> str:
+        """Insert (or reactivate) a feed unless the server already has `max_feeds`
+        active feeds (0 = unlimited). The count and the write happen in one
+        write-locked transaction, so concurrent adds cannot exceed the limit.
+
+        Returns "ok", "exists", "limit" or "error".
+        """
+        return self._insert_feed(feed_dto, (server_id, max_feeds))
+
+    def _insert_feed(self, feed_dto: FeedDTO, quota) -> str:
         self.open_connection()
         try:
             with self.connection:
+                if quota and quota[1] > 0:
+                    self.cursor.execute("BEGIN IMMEDIATE")
                 self.cursor.execute('''
                     SELECT is_active FROM tbl_feed
                     WHERE link_feed = ? AND link_atom_feed = ? AND channel_id = ?
@@ -90,7 +104,14 @@ class FeedDAL(BaseDAL):
                 existing = self.cursor.fetchone()
                 if existing and int(existing[0]) == 1:
                     logger.error(f"Feed with link_atom_feed={feed_dto.get_link_atom_feed()} and link_feed={feed_dto.get_link_feed()} already exists in 'tbl_feed'")
-                    return False
+                    return "exists"
+                if quota and quota[1] > 0:
+                    self.cursor.execute(
+                        "SELECT COUNT(*) FROM tbl_feed f "
+                        "JOIN tbl_channel c ON c.channel_id = f.channel_id AND c.is_active = 1 "
+                        "WHERE f.is_active = 1 AND c.server_id = ?", (quota[0],))
+                    if self.cursor.fetchone()[0] >= quota[1]:
+                        return "limit"
                 if existing:
                     self.cursor.execute('''
                         UPDATE tbl_feed
@@ -109,7 +130,7 @@ class FeedDAL(BaseDAL):
                         WHERE link_atom_feed = ? AND channel_id = ?
                         ''', (feed_dto.get_link_atom_feed(), feed_dto.get_channel_id()))
                     logger.info("Inactive feed record updated in 'tbl_feed'.")
-                    return updated > 0
+                    return "ok" if updated > 0 else "error"
 
                 self.cursor.execute('''
                     INSERT INTO tbl_feed (link_feed, link_atom_feed, title_feed, description_feed, logo_feed, pubdate_feed, channel_id, is_active, created_time)
@@ -119,13 +140,13 @@ class FeedDAL(BaseDAL):
                           feed_dto.get_channel_id(), feed_dto.get_state(), feed_dto.get_created_time()))
                 self.connection.commit()
                 logger.info(f"Data inserted into 'tbl_feed' successfully.")
-                return True
+                return "ok"
         except sqlite3.IntegrityError as e:
             logger.error(f"Feed with link_atom_feed={feed_dto.get_link_atom_feed()} and link_feed={feed_dto.get_link_feed()} already exists in 'tbl_feed'")
-            return False
+            return "exists"
         except sqlite3.Error as e:
             logger.error(f"Error inserting data into 'tbl_feed': {e}")
-            return False
+            return "error"
         finally:
             self.close_connection()
             

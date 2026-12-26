@@ -12,6 +12,8 @@ from bll.server_bll import ServerBLL
 from bll.feed_bll import FeedBLL
 from bll.quota_bll import QuotaBLL
 from bll.entry_bll import EntryBLL
+from bll.legacy_plan_bll import LegacyPlanBLL, format_reminder_en
+from bll.plan_bll import PlanBLL
 from gui.embed_feed import EmbedFeed
 from dto.entry_dto import EntryDTO
 from dto.feed_dto import FeedDTO
@@ -114,9 +116,42 @@ def _feed_is_due(feed: FeedDTO, interval: int) -> bool:
     return True
 
 
+LEGACY_REMINDER_CHECK_SECONDS = 3600
+
+
 class Events(CommandsCog):
     def __init__(self, bot: commands.Bot):
         super().__init__(bot)
+        self._last_reminder_check = 0.0
+
+    # ---------------- Legacy plan reminders ---------------- #
+    async def send_legacy_reminders(self):
+        """DM the payer of each legacy grant 30, 7 and 1 day(s) before it ends."""
+        if time.time() - self._last_reminder_check < LEGACY_REMINDER_CHECK_SECONDS:
+            return
+        self._last_reminder_check = time.time()
+        legacy = LegacyPlanBLL()
+        for reminder in legacy.due_reminders():
+            if not legacy.claim_reminder(reminder):
+                continue
+            if not reminder.get("recipient"):
+                legacy.finish_reminder(reminder, "no_recipient")
+                continue
+            guild = self.bot.get_guild(int(reminder["server_id"])) if reminder["server_id"].isdigit() else None
+            plan = PlanBLL().get_plan(reminder["plan_code"])
+            message = format_reminder_en(
+                reminder, guild.name if guild else reminder["server_id"],
+                plan.name if plan else reminder["plan_code"],
+            )
+            try:
+                user = self.bot.get_user(int(reminder["recipient"])) or \
+                    await self.bot.fetch_user(int(reminder["recipient"]))
+                await user.send(message)
+                legacy.finish_reminder(reminder, "sent")
+            except (nextcord.HTTPException, ValueError):
+                # DMs closed or user gone: the billing page still shows the deadline.
+                logger.warning("Could not send legacy reminder for server %s", reminder["server_id"])
+                legacy.finish_reminder(reminder, "failed")
 
     # ---------------- Guilds ---------------- #
     async def load_guilds(self):
@@ -323,6 +358,10 @@ class Events(CommandsCog):
         logger.debug("⏳ Running background task push_noti")
         await self.load_guilds()
         await self.load_list_feed()
+        try:
+            await self.send_legacy_reminders()
+        except Exception:
+            logger.exception("Unexpected error sending legacy plan reminders")
         _write_heartbeat()
 
     @push_noti.before_loop

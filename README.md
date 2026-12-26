@@ -88,6 +88,14 @@ Tạo `FLASK_SECRET_KEY` một lần rồi giữ nguyên giá trị này qua cá
 
 `DISCORD_TOKEN` là bắt buộc để chạy bot. OAuth client ID, secret và redirect URI cần thiết để đăng nhập dashboard; `DISCORD_BOT_CLIENT_ID` dùng cho liên kết mời bot và có thể đặt cùng application ID với `DISCORD_CLIENT_ID`. Nếu để trống, ứng dụng dùng `DISCORD_CLIENT_ID`. Giữ file `.env` riêng tư và không commit token hoặc API key.
 
+## Gói dịch vụ và thanh toán PayPal
+
+Mỗi server Discord có gói riêng, trả qua PayPal Subscriptions (USD). Người quản lý feed của server
+có thể đăng ký, đổi hoặc hủy gói tại `/billing`. Cần các biến `PAYPAL_MODE` (mặc định `sandbox`),
+`PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET` và `PAYPAL_WEBHOOK_ID`. Cách tạo app/product/plan
+trên PayPal Sandbox, cấu hình webhook `/paypal/webhook`, trạng thái subscription, migration và
+rollback: xem [docs/billing.md](docs/billing.md).
+
 ## Chạy local
 
 Từ thư mục gốc dự án, sau khi cài dependencies và cấu hình `.env`:
