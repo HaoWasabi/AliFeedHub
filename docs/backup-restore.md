@@ -1,7 +1,9 @@
 # Backup và restore SQLite
 
-Toàn bộ dữ liệu (user, feed, bài đã gửi, admin, gói, khuyến mãi, phiên OAuth đã mã hóa) nằm trong
-một file SQLite (`DATABASE_PATH`, mặc định `db.sqlite3`). Công cụ: `src/db_backup.py`.
+Toàn bộ dữ liệu (user, feed, bài đã gửi, trạng thái lỗi feed, phân quyền quản lý feed, admin, gói,
+đăng ký và yêu cầu đổi gói, khuyến mãi, phiên OAuth đã mã hóa) nằm trong một file SQLite
+(`DATABASE_PATH`, mặc định `db.sqlite3`), gồm 14 bảng mô tả trong [ERD.dbml](ERD.dbml).
+Công cụ: `src/db_backup.py`.
 
 ## Mục tiêu
 

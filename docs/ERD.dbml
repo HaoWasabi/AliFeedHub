@@ -1,141 +1,160 @@
-Table feed{
-  link_atom_feed string [pk]
-  link_feed string [pk]
-  title_feed string
-  description string
-  logo_feed string
-  pudDate_feed datetime
-  channel_id string [ref: > channel.channel_id]
+// Ali Feed Hub SQLite schema (branch master). Paste into https://dbdiagram.io to render.
+// Table names in the database carry the prefix "tbl_" (tbl_feed, tbl_entry, ...).
+// Source of truth: CREATE TABLE / ALTER TABLE statements in src/dal/*.py.
+
+Project ali_feed_hub {
+  database_type: 'SQLite'
+}
+
+// ---------- Discord side ----------
+
+Table server {
+  server_id text [pk]
+  server_name text
+  hex_color text
   is_active integer [default: 1]
-  created_time datetime
-  send_latest_on_reactivation boolean [default: false]
+  created_time timestamp
+  owner_discord_id text [note: 'User whose plan limits apply to this server']
 }
 
-Table entry{
-  link_entry string [pk]
-  title_entry string
-  description_entry string
-  image_entry string
-  pubDate_entry datetime
-  link_feed string [ref: > feed.link_feed]
-  link_atom_feed string [ref: > feed.link_atom_feed]
-  channel_id string [ref: > feed.channel_id]
-  created_time datetime
-}
-
-
-Table channel{
-  channel_id string [pk]
-  channel_name string
-  server_id string [ref: > server.server_id]
+Table channel {
+  channel_id text [pk]
+  server_id text [ref: > server.server_id]
+  channel_name text
   is_active integer [default: 1]
-  created_time datetime
+  created_time timestamp
 }
 
-// Table dmchannel{
-//   user_id string [ref: - user.user_id]
-//   user_name string 
-//   hex_color string
-// }
-
-// Ref: color.hex_color - dmchannel.user_id
-// Ref: feed.channel_id > dmchannel.user_id
-
-Table server{
-  server_id string [pk]
-  server_name string
-  hex_color string
-  is_active integer [default: 1]
-  created_time datetime
-  // user_id string [ref: > user.user_id]
+Table feed {
+  link_feed text
+  link_atom_feed text
+  title_feed text
+  description_feed text
+  logo_feed text
+  pubdate_feed datetime
+  channel_id text [ref: > channel.channel_id]
+  is_active integer [not null, default: 1]
+  created_time timestamp
+  send_latest_on_reactivation integer [not null, default: 0]
+  first_sent_time real [note: 'Unix time of the first delivered post']
+  last_fetch_time real [note: 'Unix time of the last check, used with plan update_interval_seconds']
+  indexes {
+    (link_feed, link_atom_feed, channel_id) [pk]
+  }
 }
 
-// Table userchannel{
-//   user_id string [pk]
-//   channel_id string [pk]
-//   date datetime
-// }
+// Consecutive fetch failures; an alert is sent once after 24 hours.
+Table feed_health {
+  link_atom_feed text [not null]
+  channel_id text [not null]
+  failure_since real [not null]
+  last_error text [not null]
+  alert_sent integer [not null, default: 0]
+  indexes {
+    (link_atom_feed, channel_id) [pk]
+  }
+}
 
-// Ref: userchannel.channel_id - channel.channel_id
-// Ref: userchannel.user_id > user.user_id
-
+Table entry {
+  entry_key text [not null]
+  channel_id text
+  link_entry text
+  link_feed text
+  link_atom_feed text
+  title_entry text
+  description_entry text
+  image_entry text
+  pubdate_entry datetime
+  created_time timestamp
+  delivery_status text [not null, default: 'sent', note: "'pending' or 'sent'"]
+  indexes {
+    (entry_key, channel_id) [pk]
+  }
+}
+Ref: entry.(link_feed, link_atom_feed, channel_id) > feed.(link_feed, link_atom_feed, channel_id)
+Ref: feed_health.(link_atom_feed, channel_id) - feed.(link_atom_feed, channel_id)
 
 // Discord roles whose members may manage this server's feeds.
-Table server_feed_role{
-  server_id string [pk, ref: > server.server_id]
-  role_id string [pk]
+Table server_feed_role {
+  server_id text [not null, ref: > server.server_id]
+  role_id text [not null]
+  indexes {
+    (server_id, role_id) [pk]
+  }
 }
 
 // Discord users granted feed management in a server directly.
-Table server_feed_user{
-  server_id string [pk, ref: > server.server_id]
-  discord_id string [pk]
+Table server_feed_user {
+  server_id text [not null, ref: > server.server_id]
+  discord_id text [not null]
+  indexes {
+    (server_id, discord_id) [pk]
+  }
 }
 
-Table color{
-  hex_color string [pk]
-  name_color string
-}
-Ref: color.hex_color - server.server_id
+// ---------- Dashboard users and plans ----------
 
-Table user{
-  discord_id string [pk]
-  username string
-  global_name string
-  avatar_url string
-  created_time datetime
+Table user {
+  discord_id text [pk]
+  username text [not null]
+  global_name text
+  avatar_url text
+  created_time timestamp
+  is_active integer [not null, default: 1, note: '0 = locked by an admin']
 }
+Ref: server.owner_discord_id > user.discord_id
 
-Table login_history{
-  id integer [increment, pk]
-  discord_id string [ref: > user.discord_id]
-  login_time datetime
+Table login_history {
+  id integer [pk, increment]
+  discord_id text [not null, ref: > user.discord_id]
+  login_time timestamp [not null]
 }
 
-Table oauth_session{
-  auth_id string [pk]
-  discord_id string [ref: > user.discord_id]
-  encrypted_tokens blob
-  updated_time datetime
+// Discord OAuth tokens, encrypted with FLASK_SECRET_KEY.
+Table oauth_session {
+  auth_id text [pk]
+  discord_id text [not null, ref: > user.discord_id]
+  encrypted_tokens blob [not null]
+  updated_time timestamp
 }
 
-Table subscription{
-  discord_id string [pk, ref: > user.discord_id]
-  plan_code string
-  status string
-  created_time datetime
+// Seeded with 'free' and 'pro'. 0 in a limit column means unlimited / every cycle.
+Table plan {
+  plan_code text [pk]
+  name text [not null]
+  description text [default: '']
+  price real [not null, default: 0]
+  duration_days integer [not null, default: 30]
+  is_active integer [not null, default: 1]
+  created_time timestamp
+  max_servers integer [not null, default: 0]
+  max_feeds integer [not null, default: 0]
+  update_interval_seconds integer [not null, default: 0]
 }
 
-Table user_premium{
-  discord_id string [ref: > user.discord_id]
-  premium_id string [ref: - premium.premium_id]
-  date_registered datetime
+Table subscription {
+  discord_id text [pk, ref: - user.discord_id]
+  plan_code text [not null, default: 'free', ref: > plan.plan_code]
+  status text [not null, default: 'active', note: "'active' or 'pending' (waiting for admin approval)"]
+  created_time timestamp
+  previous_plan_code text [note: 'Plan kept while a request is pending']
 }
 
-Table premium{
-  premium_id integer [increment, pk]
-  name string
-  description string
-  price float
-  date_created datetime
-  duration string
-  is_active integer [default: 1]
+Table promotion {
+  code text [pk]
+  name text [not null]
+  description text [default: '']
+  discount_percent integer [not null, default: 0]
+  start_date text [default: '']
+  end_date text [default: '']
+  is_active integer [not null, default: 1]
+  created_time timestamp
 }
 
-Table QRPaycode{
-  qr_code string [pk]
-  message_id string
-  date_created date
+// ---------- Admin panel ----------
+
+Table admin {
+  username text [pk]
+  password_hash text [not null]
+  created_time timestamp
 }
-
-Ref: QRPaycode.qr_code > user.discord_id
-
-Table TransactionHistory{
-  id_transaction string [pk]
-  transaction_date datetime
-  content string
-  currency string
-  credit_amount string
-}
-
-Ref: TransactionHistory.id_transaction - QRPaycode.qr_code

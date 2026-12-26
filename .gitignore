@@ -160,20 +160,19 @@ cython_debug/
 #  and can be added to the global gitignore or merged into this file.  For a more nuclear
 #  option (not recommended) you can uncomment the following to ignore the entire idea folder.
 .idea/
+.vscode/
 
-.env
-.env.example
-.env.local
-.env.staging
+# Local secrets (.env.example is the committed template)
+.env.*
+!.env.example
 
-db.sqlite3
-configs/serviceAccount.json
+# SQLite database and WAL files
+db.sqlite3-wal
+db.sqlite3-shm
 
-# UI audit screenshots (tests/ui_audit.py)
+# UI audit and e2e screenshots (tests/ui_audit.py, tests/test_e2e_browser.py)
 .ui_audit/
 
 # SQLite backups (src/db_backup.py)
 backups/
 *.sqlite3.partial
-db.sqlite3-wal
-db.sqlite3-shm
